@@ -35,3 +35,15 @@ body {
 }
 
 button, input, select, textarea { font: inherit; color: inherit; }
+
+/* Shared controls (used by the page and the assistant panel) */
+button {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 14px; cursor: pointer;
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--danger); border-color: var(--danger); }
+button:disabled { opacity: 0.6; cursor: default; }
+input, select, textarea {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+}

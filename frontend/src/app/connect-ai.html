@@ -1,0 +1,49 @@
+<div class="backdrop" (click)="close.emit()">
+  <section class="dialog" (click)="$event.stopPropagation()">
+    <header>
+      <h2>Connect your AI</h2>
+      <span class="spacer"></span>
+      <button class="small" (click)="close.emit()" title="Close">✕</button>
+    </header>
+    <p class="intro">
+      Choose how you want AI to fill in jobs for you: the built-in chat, or the AI app you already use.
+      Your own app connects through MCP and works with your existing subscription.
+    </p>
+
+    <div class="body">
+      <nav>
+        @for (a of agents; track a.id) {
+          <button [class.on]="selected().id === a.id" (click)="select(a)">{{ a.name }}</button>
+        }
+      </nav>
+
+      <div class="detail">
+        <h3>{{ selected().name }}</h3>
+        <p class="dim">{{ selected().blurb }}</p>
+
+        <ol>
+          @for (s of steps(); track $index) {
+            <li>
+              <p>{{ s.text }}</p>
+              @if (s.code) {
+                <div class="code">
+                  <pre>{{ s.code }}</pre>
+                  <button class="small" (click)="copy(s.code)">{{ copied() === s.code ? 'Copied' : 'Copy' }}</button>
+                </div>
+              }
+            </li>
+          }
+        </ol>
+
+        @if (selected().id === 'builtin') {
+          <button class="primary" (click)="openChat.emit()">Open the assistant</button>
+        } @else {
+          <p class="dim">
+            Your AI app reads and changes the tracker directly; most apps ask you before each change.
+            The connection works only on this computer.
+          </p>
+        }
+      </div>
+    </div>
+  </section>
+</div>

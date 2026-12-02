@@ -1,12 +1,15 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Assistant } from './assistant';
+import { ConnectAi } from './connect-ai';
 import {
-  Job, JobFilter, JobInput, JobSort, JobStatus, SORTS, STATUSES, STATUS_SORT_ORDER, StatusInfo, emptyJob, isActive,
+  ChatDraft, Job, JobFilter, JobInput, JobSort, JobStatus, SORTS, STATUSES, STATUS_SORT_ORDER, StatusInfo, emptyJob, isActive,
 } from './job.model';
 import { JobService } from './job.service';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
+const ASSISTANT_KEY = 'jobTracker.assistant';
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -21,7 +24,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule],
+  imports: [FormsModule, Assistant, ConnectAi],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -160,6 +163,35 @@ export class App implements OnInit {
     } catch {
       this.error.set('Could not save the leaving-time window (use HH:mm).');
     }
+  }
+
+  // ---- assistant ----
+
+  readonly assistantOpen = signal(localStorage.getItem(ASSISTANT_KEY) === 'open');
+
+  readonly connectOpen = signal(false);
+
+  openAssistantFromPicker(): void {
+    this.connectOpen.set(false);
+    if (!this.assistantOpen()) this.toggleAssistant();
+  }
+
+  toggleAssistant(): void {
+    this.assistantOpen.update((v) => !v);
+    localStorage.setItem(ASSISTANT_KEY, this.assistantOpen() ? 'open' : 'closed');
+  }
+
+  /** A job the assistant proposed was saved: show it at the top of the list. */
+  onAssistantSaved(job: Job): void {
+    this.jobs.update((list) => [job, ...list.filter((j) => j.id !== job.id)]);
+  }
+
+  /** Open an assistant draft in the normal job dialog. */
+  onAssistantEdit(draft: ChatDraft): void {
+    const existing = draft.jobId ? this.jobs().find((j) => j.id === draft.jobId) ?? null : null;
+    this.editing.set(existing);
+    this.form = { ...draft.job };
+    this.dialogOpen.set(true);
   }
 
   // ---- dialog ----

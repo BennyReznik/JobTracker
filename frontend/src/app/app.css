@@ -8,12 +8,6 @@
 
 main { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
 
-button {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-  padding: 8px 14px; cursor: pointer;
-}
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.danger { color: var(--danger); border-color: var(--danger); }
 
 .error {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
@@ -33,9 +27,7 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; align-items: center; }
 .toolbar input[type='search'] { flex: 1 1 260px; }
 .toolbar .sort { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
-input, select, textarea {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
-}
+
 .leave { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 
 .empty { color: var(--muted); text-align: center; padding: 30px 0; }
@@ -78,3 +70,16 @@ input, select, textarea {
 @media (max-width: 560px) {
   .grid { grid-template-columns: 1fr; }
 }
+
+.top-actions { display: flex; gap: 8px; }
+button.on { outline: 2px solid var(--accent); }
+
+
+/* Make room for the assistant panel on wide screens */
+@media (min-width: 1000px) {
+  .top.shifted { padding-right: 484px; }
+  main.shifted { margin-right: 470px; margin-left: max(0px, calc((100vw - 470px - 960px) / 2)); }
+}
+
+.top-actions button { white-space: nowrap; }
+

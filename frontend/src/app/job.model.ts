@@ -93,3 +93,36 @@ export function emptyJob(): JobInput {
     transitNote: null,
   };
 }
+
+// ---- AI assistant ----
+
+export interface AiSettings {
+  hasKey: boolean;
+  keySource: 'saved' | 'environment' | 'none';
+  keyHint: string | null;
+  model: string;
+  profile: string;
+}
+
+/** apiKey: null = keep the current key, '' = remove it. */
+export interface AiSettingsInput {
+  apiKey: string | null;
+  model: string | null;
+  profile: string | null;
+}
+
+/** A new job or a change to a job, proposed by the assistant for the user to confirm. */
+export interface ChatDraft {
+  draftId: string;
+  kind: 'new' | 'update';
+  jobId: string | null;
+  job: JobInput;
+  changed: string[];
+}
+
+export interface ChatResult {
+  conversationId: string;
+  reply: string;
+  drafts: ChatDraft[];
+  usage: { model: string; inputTokens: number; outputTokens: number };
+}

@@ -1,9 +1,21 @@
-<header class="top">
+<header class="top" [class.shifted]="assistantOpen()">
   <h1>Job Search Tracker</h1>
-  <button class="primary" (click)="openNew()">+ Add job</button>
+  <div class="top-actions">
+    <button (click)="connectOpen.set(true)">🔌 Connect AI</button>
+    <button (click)="toggleAssistant()" [class.on]="assistantOpen()">✨ Assistant</button>
+    <button class="primary" (click)="openNew()">+ Add job</button>
+  </div>
 </header>
 
-<main>
+@if (assistantOpen()) {
+  <app-assistant (saved)="onAssistantSaved($event)" (edit)="onAssistantEdit($event)" (close)="toggleAssistant()" (connect)="connectOpen.set(true)" />
+}
+
+@if (connectOpen()) {
+  <app-connect-ai (close)="connectOpen.set(false)" (openChat)="openAssistantFromPicker()" />
+}
+
+<main [class.shifted]="assistantOpen()">
   @if (error()) {
     <div class="error">{{ error() }}</div>
   }

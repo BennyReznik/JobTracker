@@ -1,0 +1,140 @@
+<aside class="panel">
+  <header>
+    <h2>Assistant</h2>
+    <span class="spacer"></span>
+    @if (!showSettings()) {
+      <button class="small" (click)="newChat()" [disabled]="busy()" title="Start a new conversation">New chat</button>
+    }
+    <button class="small" (click)="showSettings.set(!showSettings())" [class.on]="showSettings()" title="Assistant settings">⚙</button>
+    <button class="small" (click)="close.emit()" title="Close">✕</button>
+  </header>
+
+  @if (showSettings()) {
+    <form class="settings" (ngSubmit)="saveSettings()">
+      <p class="hint">
+        The assistant uses Claude with <strong>your own API key</strong>. Get one at
+        <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.
+        API use is billed by Anthropic per use, separately from a Claude Pro or Max subscription.
+        The key is stored only on this computer, in the app's data folder.
+      </p>
+      <p class="hint">
+        Prefer the AI app you already use (Claude Code, Claude Desktop, Cursor…)?
+        <a href="" (click)="$event.preventDefault(); connect.emit()">Connect it instead</a>.
+      </p>
+
+      <label>API key
+        @if (settings()?.hasKey) {
+          <span class="dim">
+            {{ settings()?.keySource === 'environment' ? 'From ANTHROPIC_API_KEY' : 'Saved' }} ({{ settings()?.keyHint }}).
+            Type a new one to replace it.
+          </span>
+        }
+        <input type="password" name="key" autocomplete="off" placeholder="sk-ant-…" [(ngModel)]="keyInput" />
+      </label>
+
+      <label>Model
+        <select name="model" [(ngModel)]="modelInput">
+          @for (m of models; track m.value) {
+            <option [value]="m.value">{{ m.label }}</option>
+          }
+          @if (!isKnownModel(modelInput)) {
+            <option [value]="modelInput">{{ modelInput }}</option>
+          }
+        </select>
+      </label>
+
+      <label>About you (optional)
+        <span class="dim">Where you live and what you're looking for. Used for commute estimates and fit notes.</span>
+        <textarea name="profile" rows="5" [(ngModel)]="profileInput"
+          placeholder="e.g. I live in Springfield and take the train. Hybrid only, up to 3 office days a week. Backend developer, 8 years of Java."></textarea>
+      </label>
+
+      @if (settingsError()) {
+        <div class="err">{{ settingsError() }}</div>
+      }
+
+      <div class="row">
+        @if (settings()?.keySource === 'saved') {
+          <button type="button" class="danger" (click)="removeKey()">Remove key</button>
+        }
+        <span class="spacer"></span>
+        @if (settings()?.hasKey) {
+          <button type="button" (click)="showSettings.set(false)">Cancel</button>
+        }
+        <button type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  } @else {
+    <div class="messages" #scroller>
+      @if (items().length === 0) {
+        <div class="welcome">
+          <p>Paste a job link or the full job description, and I'll fill in a job card for you to review.</p>
+          <p>You can also tell me about updates, like "I applied to Acme today" or "Acme rejected me".</p>
+          <p class="dim">LinkedIn and other pages that need a login can't be read; paste the text instead.</p>
+        </div>
+      }
+
+      @for (item of items(); track $index) {
+        <div class="msg" [class]="item.from">
+          <div class="text">{{ item.text }}</div>
+
+          @for (d of item.drafts; track d.draftId) {
+            <div class="draft" [class.done]="d.state !== 'open'">
+              <div class="draft-head">
+                <span class="tag">{{ d.kind === 'new' ? 'New job' : 'Update' }}</span>
+                <strong>{{ d.job.company }}</strong>
+                <span class="dim">{{ d.job.role }}</span>
+              </div>
+
+              @if (d.kind === 'new') {
+                <div class="fields">
+                  <div><span>Status</span>{{ statusLabel(d.job.status) }}</div>
+                  @if (d.job.applied) { <div><span>Applied</span>{{ d.job.applied }}</div> }
+                  @if (d.job.location) { <div><span>Location</span>{{ d.job.location }}</div> }
+                  @if (commute(d.job.carMin, d.job.carMax); as c) { <div><span>Car</span>{{ c }}</div> }
+                  @if (commute(d.job.transitMin, d.job.transitMax); as c) { <div><span>Transit</span>{{ c }}</div> }
+                  @if (d.job.url) { <div><span>Link</span><a [href]="d.job.url" target="_blank" rel="noopener">{{ d.job.url }}</a></div> }
+                  @if (d.job.notes) { <div class="notes">{{ d.job.notes }}</div> }
+                </div>
+              } @else {
+                <div class="fields">
+                  @for (c of changedText(d); track c.label) {
+                    <div [class.notes]="c.label === 'Notes'"><span>{{ c.label }}</span>{{ c.value }}</div>
+                  }
+                </div>
+              }
+
+              @switch (d.state) {
+                @case ('open') {
+                  <div class="row">
+                    <button class="small" (click)="dismissDraft(d)">Dismiss</button>
+                    <span class="spacer"></span>
+                    <button class="small" (click)="editDraft(d)">Edit first</button>
+                    <button class="small primary" (click)="saveDraft(d)">{{ d.kind === 'new' ? 'Save' : 'Apply' }}</button>
+                  </div>
+                }
+                @case ('saved') { <div class="state">✓ {{ d.kind === 'new' ? 'Saved' : 'Applied' }}</div> }
+                @case ('editing') { <div class="state">Opened in the editor</div> }
+                @case ('dismissed') { <div class="state">Dismissed</div> }
+              }
+            </div>
+          }
+
+          @if (item.usage) {
+            <div class="usage">{{ item.usage }}</div>
+          }
+        </div>
+      }
+
+      @if (busy()) {
+        <div class="msg assistant"><div class="text working">Working… reading pages can take a minute.</div></div>
+      }
+    </div>
+
+    <form class="compose" (ngSubmit)="send()">
+      <textarea name="message" rows="3" [(ngModel)]="message" (keydown)="onKey($event)"
+        placeholder="Paste a job link or description…  (Enter to send, Shift+Enter for a new line)"></textarea>
+      <button type="submit" class="primary" [disabled]="busy() || !message.trim()">Send</button>
+    </form>
+  }
+</aside>
