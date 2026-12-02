@@ -26,39 +26,48 @@ You don't need .NET, Node or Docker; everything is inside the download.
 `JobTracker --urls http://localhost:5200`.
 To stop it from opening the browser, start it with `--OpenBrowser=false`.
 
-## Use AI to fill in jobs (optional)
+## Use your AI app to fill in jobs (optional, no API key)
 
-Click **🔌 Connect AI** and choose how you want to work:
+Job Tracker works with the AI app you already use, on the plan you already have. There's no API key to create and nothing extra to pay. Paste a job link or the full job description in your AI app's chat and ask it to add the job to Job Tracker. It reads the posting, checks whether the job is already tracked, and fills in company, role, location, notes and, if you've said where you live, commute estimates. You can also tell it news, like "I applied to Acme today" or "Acme rejected me", or ask it to summarize your job search.
 
-- **Built-in chat:** a chat panel inside the tracker. Needs a Claude API key (details below).
-- **Your own AI app:** Claude Code, Claude Desktop, Cursor, VS Code (Copilot), Codex, Gemini CLI or any other app that supports MCP. It uses your existing subscription; no API key is needed. The screen shows the exact command or settings for the app you pick, with a Copy button.
+The tracker includes an MCP connector, the standard way AI apps connect to other programs. Set it up once:
 
-### Connecting your own AI app (MCP)
+1. Start Job Tracker and click **🔌 Connect your AI**.
+2. Choose your app: Claude Desktop, Claude Code, Cursor, VS Code (Copilot), Codex, Gemini CLI, or Other.
+3. Click **Set it up for me**. Job Tracker adds itself to that app's settings file. It saves a backup of the file first (`<file>.backup-<date>`) and changes only its own `job-tracker` entry, so your other settings stay as they are. The screen also shows the settings to copy, if you'd rather do it by hand.
+4. Restart the AI app (or start a new session) as the screen says.
 
-The tracker includes an MCP connector, so any MCP-capable AI app can read and update your jobs:
+Or, from a terminal in the program's folder:
 
-| How | Address or command | For |
+```bash
+JobTracker setup                    # lists the apps
+JobTracker setup claude-desktop     # or claude-code, cursor, vscode, codex, gemini (several at once is fine)
+```
+
+What each app gets:
+
+| App | How it connects | Settings changed |
 |---|---|---|
-| HTTP, while the tracker runs | `http://localhost:5100/mcp` | Claude Code, Cursor, VS Code, Gemini CLI |
-| A command the AI app starts itself | `JobTracker mcp` (full path to the program) | Claude Desktop, Codex |
+| Claude Desktop | starts `JobTracker mcp` itself | `claude_desktop_config.json` (Settings → Developer → Edit Config) |
+| Claude Code | `http://localhost:5100/mcp` | runs `claude mcp add --transport http --scope user job-tracker http://localhost:5100/mcp` |
+| Cursor | `http://localhost:5100/mcp` | `~/.cursor/mcp.json` |
+| VS Code (Copilot, agent mode) | `http://localhost:5100/mcp` | your user `mcp.json` |
+| Codex | starts `JobTracker mcp` itself | `~/.codex/config.toml` |
+| Gemini CLI | `http://localhost:5100/mcp` | `~/.gemini/settings.json` |
 
-For example, in Claude Code run `claude mcp add --transport http --scope user job-tracker http://localhost:5100/mcp`.
-Then paste a job link or description in your AI app's chat and ask it to add the job to Job Tracker, or tell it news like "Acme rejected me". In Claude Code and Claude Desktop you can also use the ready-made prompts **add-job** and **job-update**.
+Apps that connect by address need Job Tracker to be running. Apps that start `JobTracker mcp` themselves don't. If you move the program to another folder, run the setup again.
 
-The connector gives the AI these tools: `get_profile` (today's date and your "about you" text), `list_jobs`, `get_job`, `add_job` and `update_job`. It also sends instructions on how to fill each field, so every AI app fills jobs the same way. There's no delete tool. Most AI apps ask before each change.
+**Ready-made prompts.** The connector offers three prompts: **add-job** (paste a posting), **job-update** (record news) and **job-summary** (counts by status, upcoming and overdue next steps, applications to follow up). In Claude Code type `/mcp__job-tracker__add-job`, `/mcp__job-tracker__job-update` or `/mcp__job-tracker__job-summary`. In Claude Desktop click **+** and choose them under job-tracker.
 
-If you run the tracker with Docker, AI apps that start a command use `npx -y mcp-remote http://localhost:5100/mcp` instead (needs Node.js), and the tracker must be running.
+**What the AI can do.** The tools are `get_profile` (today's date and your "About you" text), `list_jobs`, `get_job`, `add_job` and `update_job`. There's no delete tool. Most AI apps ask before each change. The connector also tells the AI how to fill each field, so every app fills jobs the same way. Click **↻ Refresh** in the tracker to see what it changed.
 
-## Built-in AI assistant
+**About you.** On the Connect screen you can write a few lines about yourself, such as where you live and what you're looking for. The AI uses them for commute estimates and a short "fit" note. They're stored in `data/profile.json`.
 
-Click **✨ Assistant** to open a chat panel. Paste a job link or the full job description, and the assistant reads it, checks whether the job is already in your tracker, and fills in a job card: company, role, location, notes and, if you've said where you live, commute estimates. You review the card and click **Save**, or **Edit first** to change it in the normal job dialog. Nothing is saved until you click. You can also tell it about updates, like "I applied to Acme today" or "Acme rejected me", and it proposes the change for you to apply.
+**Privacy.** Job Tracker itself sends nothing anywhere. When you use an AI app, the job details it reads are sent to that app's provider, as with anything else you ask it.
 
-- **It needs your own Claude API key.** Create one at [console.anthropic.com](https://console.anthropic.com/settings/keys) and paste it in the assistant's ⚙ settings (or set the `ANTHROPIC_API_KEY` environment variable). API use is billed by Anthropic per use, separately from a Claude Pro or Max subscription. Each reply shows how many tokens it used.
-- **Model:** Claude Opus 5.5 by default. Sonnet 5.5 and Haiku 5.5 are cheaper options in the settings.
-- **About you:** optional text such as where you live and what you're looking for. The assistant uses it for commute estimates and a short "fit" note.
-- **Privacy:** the key and the "about you" text are stored only on your computer, in `data/ai-settings.json`. Messages, pasted postings and the job details the assistant looks up are sent to Anthropic's API to get answers.
-- **Limitations:** LinkedIn and other pages that need a login can't be read; paste the text instead. Conversations are kept in memory only and are cleared when the app restarts.
-- The app accepts requests only from its own page on this computer, so other websites can't use your key.
+**With Docker**, the tracker can't change your AI app's settings, so copy them from the Connect screen. Apps that start a command use `npx -y mcp-remote http://localhost:5100/mcp` instead (needs Node.js), and the tracker must be running.
+
+**Upgrading from 1.1:** the built-in ✨ Assistant chat, which needed a Claude API key, has been removed. On first start, Job Tracker deletes the old `data/ai-settings.json`, which held any saved key, and keeps your "About you" text.
 
 ## Where your data lives
 
@@ -72,6 +81,13 @@ It's created on first run. While the program runs you may also see `jobs.db-wal`
 - **Delete all data:** stop the program and delete the `data` folder.
 
 The database tables are created automatically on first start.
+
+## Log files (for reporting a problem)
+
+Warnings and errors are also written to `data/logs/`, one file per day (`jobtracker-2026-12-02.log`). Files older than 14 days are deleted automatically. Each file also notes when the program started and stopped, with its version.
+
+If something goes wrong, send the newest file in that folder along with your report. The logs hold error details only. They never contain your jobs or notes.
+With Docker the folder is `data/logs` in this folder; `docker compose logs` shows the same messages.
 
 ## Run with Docker (optional)
 
@@ -105,8 +121,8 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 | GET/POST | /api/jobs | list / create |
 | GET/PUT/DELETE | /api/jobs/{id} | read / update / delete |
 | GET/PUT | /api/settings | leaving-time window (HH:mm) |
-| GET/PUT | /api/ai/settings | assistant settings (the key is never returned) |
-| POST | /api/chat | send a message to the assistant; returns its reply and proposed jobs |
-| DELETE | /api/chat/{id} | forget a conversation |
+| GET/PUT | /api/profile | "About you" text for AI apps |
+| GET | /api/ai/connect | what the Connect screen needs |
+| POST | /api/ai/setup/{app} | add the connector to an AI app's settings (not in Docker) |
 | GET | /health | health check |
 | POST | /mcp | MCP connector for AI apps (Streamable HTTP) |

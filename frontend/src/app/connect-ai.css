@@ -35,3 +35,15 @@ li { margin-bottom: 12px; }
   .body { flex-direction: column; }
   nav { flex-direction: row; flex-wrap: wrap; min-width: 0; }
 }
+
+.setup { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 6px; }
+.result {
+  margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere;
+  border: 1px solid color-mix(in srgb, #2e9d5b 50%, var(--border)); background: color-mix(in srgb, #2e9d5b 10%, transparent);
+}
+.result.bad, .bad { border-color: color-mix(in srgb, #d0453a 50%, var(--border)); background: color-mix(in srgb, #d0453a 10%, transparent); }
+span.bad { background: none; color: #d0453a; font-size: 13.5px; }
+h4 { margin: 18px 0 2px; }
+textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
+.profile-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+code { font-size: 12.5px; overflow-wrap: anywhere; }

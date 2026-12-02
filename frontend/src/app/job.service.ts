@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { AiSettings, AiSettingsInput, ChatResult, Job, JobInput, Settings } from './job.model';
+import { Job, JobInput, Settings } from './job.model';
 
 @Injectable({ providedIn: 'root' })
 export class JobService {
@@ -31,21 +31,13 @@ export class JobService {
     return firstValueFrom(this.http.put<Settings>('/api/settings', settings));
   }
 
-  // ---- AI assistant ----
+  // ---- About you (read by your AI app) ----
 
-  getAiSettings(): Promise<AiSettings> {
-    return firstValueFrom(this.http.get<AiSettings>('/api/ai/settings'));
+  getProfile(): Promise<string> {
+    return firstValueFrom(this.http.get<{ profile: string | null }>('/api/profile')).then((r) => r.profile ?? '');
   }
 
-  saveAiSettings(input: AiSettingsInput): Promise<AiSettings> {
-    return firstValueFrom(this.http.put<AiSettings>('/api/ai/settings', input));
-  }
-
-  chat(conversationId: string | null, message: string): Promise<ChatResult> {
-    return firstValueFrom(this.http.post<ChatResult>('/api/chat', { conversationId, message }));
-  }
-
-  forgetChat(conversationId: string): Promise<void> {
-    return firstValueFrom(this.http.delete<void>(`/api/chat/${conversationId}`));
+  saveProfile(profile: string): Promise<void> {
+    return firstValueFrom(this.http.put<unknown>('/api/profile', { profile })).then(() => undefined);
   }
 }

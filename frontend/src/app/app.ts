@@ -1,15 +1,13 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Assistant } from './assistant';
 import { ConnectAi } from './connect-ai';
 import {
-  ChatDraft, Job, JobFilter, JobInput, JobSort, JobStatus, SORTS, STATUSES, STATUS_SORT_ORDER, StatusInfo, emptyJob, isActive,
+  Job, JobFilter, JobInput, JobSort, JobStatus, SORTS, STATUSES, STATUS_SORT_ORDER, StatusInfo, emptyJob, isActive,
 } from './job.model';
 import { JobService } from './job.service';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
-const ASSISTANT_KEY = 'jobTracker.assistant';
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -24,7 +22,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, Assistant, ConnectAi],
+  imports: [FormsModule, ConnectAi],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -165,33 +163,18 @@ export class App implements OnInit {
     }
   }
 
-  // ---- assistant ----
-
-  readonly assistantOpen = signal(localStorage.getItem(ASSISTANT_KEY) === 'open');
+  // ---- your AI app ----
 
   readonly connectOpen = signal(false);
 
-  openAssistantFromPicker(): void {
-    this.connectOpen.set(false);
-    if (!this.assistantOpen()) this.toggleAssistant();
-  }
-
-  toggleAssistant(): void {
-    this.assistantOpen.update((v) => !v);
-    localStorage.setItem(ASSISTANT_KEY, this.assistantOpen() ? 'open' : 'closed');
-  }
-
-  /** A job the assistant proposed was saved: show it at the top of the list. */
-  onAssistantSaved(job: Job): void {
-    this.jobs.update((list) => [job, ...list.filter((j) => j.id !== job.id)]);
-  }
-
-  /** Open an assistant draft in the normal job dialog. */
-  onAssistantEdit(draft: ChatDraft): void {
-    const existing = draft.jobId ? this.jobs().find((j) => j.id === draft.jobId) ?? null : null;
-    this.editing.set(existing);
-    this.form = { ...draft.job };
-    this.dialogOpen.set(true);
+  /** Your AI app may have added or changed jobs while the page was open. */
+  async refresh(): Promise<void> {
+    try {
+      this.jobs.set(await this.api.list());
+      this.error.set(null);
+    } catch {
+      this.error.set('Could not reach the API. Is the backend running?');
+    }
   }
 
   // ---- dialog ----

@@ -7,12 +7,12 @@ using Microsoft.EntityFrameworkCore;
 namespace JobTracker.Api.Ai;
 
 /// <summary>
-/// Job tools shared by the in-app chat and the MCP connector, so every AI
+/// Job tools used by the MCP connector, so every AI app
 /// fills jobs the same way.
 /// </summary>
 public static class JobToolKit
 {
-    /// <summary>How to fill each field. Part of both the chat prompt and the connector instructions.</summary>
+    /// <summary>How to fill each field. Part of the connector instructions.</summary>
     public const string FieldGuide = """
         Filling the fields:
         - status: "wishlist" for a job the user is only considering; "applied" only if they say they applied.

@@ -6,8 +6,8 @@
       <button class="small" (click)="close.emit()" title="Close">✕</button>
     </header>
     <p class="intro">
-      Choose how you want AI to fill in jobs for you: the built-in chat, or the AI app you already use.
-      Your own app connects through MCP and works with your existing subscription.
+      Use the AI app you already have to fill in jobs: paste a job link or description in its chat and it adds the job here.
+      It runs on your existing plan, so no API key is needed. Choose your app and set it up once.
     </p>
 
     <div class="body">
@@ -20,6 +20,20 @@
       <div class="detail">
         <h3>{{ selected().name }}</h3>
         <p class="dim">{{ selected().blurb }}</p>
+
+        @if (canSetup()) {
+          <div class="setup">
+            <button class="primary" (click)="setUp()" [disabled]="settingUp()">
+              {{ settingUp() ? 'Setting up…' : 'Set it up for me' }}
+            </button>
+            <span class="dim">Adds Job Tracker to {{ selected().name }}'s settings. The old file is backed up first.</span>
+          </div>
+          @if (setupResult(); as r) {
+            <pre class="result" [class.bad]="!r.ok">{{ r.message }}</pre>
+          }
+        } @else if (selected().autoSetup && info()?.inContainer) {
+          <p class="dim">The tracker runs in Docker, so it can't change your AI app's settings. Copy them from the steps below.</p>
+        }
 
         <ol>
           @for (s of steps(); track $index) {
@@ -35,14 +49,22 @@
           }
         </ol>
 
-        @if (selected().id === 'builtin') {
-          <button class="primary" (click)="openChat.emit()">Open the assistant</button>
-        } @else {
-          <p class="dim">
-            Your AI app reads and changes the tracker directly; most apps ask you before each change.
-            The connection works only on this computer.
-          </p>
+        @if (canSetup()) {
+          <p class="dim">From a terminal, <code>{{ setupCommand() }}</code> does the same as the button.</p>
         }
+        <p class="dim">
+          Your AI app reads and changes the tracker directly; most apps ask you before each change.
+          The connection works only on this computer. Click ↻ Refresh to see what it changed.
+        </p>
+
+        <h4>About you (optional)</h4>
+        <p class="dim">Your AI app reads this for commute estimates and a short "fit" note, for example where you live and what you're looking for.</p>
+        <textarea rows="3" [(ngModel)]="profile" placeholder="I live in … and look for … roles, up to 3 office days a week."></textarea>
+        <div class="profile-actions">
+          <button (click)="saveProfile()">Save</button>
+          @if (profileState() === 'saved') { <span class="dim">Saved</span> }
+          @if (profileState() === 'error') { <span class="bad">Couldn't save</span> }
+        </div>
       </div>
     </div>
   </section>

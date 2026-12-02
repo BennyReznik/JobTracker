@@ -1,6 +1,6 @@
 namespace JobTracker.Api.Models;
 
-/// <summary>How a JobInput is checked and copied onto a Job (used by the API, the chat and the connector).</summary>
+/// <summary>How a JobInput is checked and copied onto a Job (used by the API and the AI connector).</summary>
 public static class JobRules
 {
     public static Dictionary<string, string[]>? Validate(JobInput i) =>

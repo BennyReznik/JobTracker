@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using JobTracker.Api.Ai;
 using JobTracker.Api.Data;
+using JobTracker.Api.Logging;
 using JobTracker.Api.Models;
 using Microsoft.AspNetCore.Connections;
 using Microsoft.Data.Sqlite;
@@ -15,6 +16,10 @@ const string DefaultUrl = "http://localhost:5100";
 if (args is ["mcp", ..])
     return await RunMcpStdio(args[1..]);
 
+// "JobTracker setup <app>": add the connector to an AI app's settings (see Ai/AiToolSetup.cs).
+if (args is ["setup", ..])
+    return RunSetup(args[1..], DefaultUrl);
+
 // Settings and the web pages (wwwroot) are found next to the program,
 // whichever folder it is started from.
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -24,6 +29,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 });
 
 var dataDir = AddDatabase(builder.Services, builder.Configuration);
+
+// Warnings and errors also go to data/logs (the console output stays as it is).
+AddLogFiles(builder.Logging, dataDir);
 
 // Listen on http://localhost:5100 unless an address was given (--urls, ASPNETCORE_URLS, ...).
 var addressConfigured =
@@ -45,14 +53,23 @@ var standalone =
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));
 
-// The AI assistant (optional; needs the user's own Claude API key).
-builder.Services.AddSingleton(new AiSettingsStore(dataDir));
-builder.Services.AddSingleton<ChatService>();
+// "About you", which AI apps read for commute estimates and fit notes.
+var profileStore = new ProfileStore(dataDir);
+builder.Services.AddSingleton(profileStore);
 
 // The connector for the user's own AI app, at /mcp (see Ai/McpConnector.cs).
 builder.Services.AddJobTrackerMcp().WithHttpTransport(o => o.Stateless = true);
 
+// An unexpected error returns a plain 500 problem response; the error is logged with its stack trace.
+builder.Services.AddProblemDetails();
+
 var app = builder.Build();
+var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(FileLoggerProvider.AppCategory);
+LogCrashes(log);
+if (profileStore.RemovedOldSettings)
+    log.LogWarning("Deleted ai-settings.json from the data folder: the built-in chat and its API key are no longer used (the \"About you\" text was kept)");
+
+app.UseExceptionHandler();
 
 // Only this app's own page may change data. A web page on another site that tries
 // to send requests to localhost is refused (its browser sends a different Origin).
@@ -72,10 +89,17 @@ app.Use(async (ctx, next) =>
 
 // Create the tables on first start. (For a schema that will keep evolving,
 // switch to EF Core migrations: `dotnet ef migrations add Initial`.)
-using (var scope = app.Services.CreateScope())
+try
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
+}
+catch (Exception ex)
+{
+    log.LogCritical(ex, "Could not open the database in {DataDirectory}", dataDir);
+    return StartFailed($"Could not open the database in {dataDir}: {ex.Message}",
+        "Check that the folder can be written to and that no other program has jobs.db locked.");
 }
 
 // The Angular app (wwwroot). index.html is always revalidated so a new version
@@ -95,11 +119,30 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapMcp("/mcp");
 
 // What the "Connect your AI" screen needs to show setup steps.
-app.MapGet("/api/ai/connect", () => new
+var inContainer = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true";
+app.MapGet("/api/ai/connect", () =>
 {
-    InContainer = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true",
-    ProgramPath = Environment.ProcessPath,
-    OperatingSystem = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux",
+    var (command, commandArgs) = AiToolSetup.StdioCommand(Environment.ProcessPath ?? "JobTracker");
+    return new
+    {
+        InContainer = inContainer,
+        // In Docker the AI app's settings are on the host, out of reach, so the page shows them to copy instead.
+        CanSetup = !inContainer,
+        ProgramPath = command,
+        ProgramArgs = commandArgs,
+        OperatingSystem = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux",
+    };
+});
+
+// "Set it up for me": add the connector to the chosen AI app's settings on this computer.
+app.MapPost("/api/ai/setup/{tool}", (string tool, HttpRequest request) =>
+{
+    if (inContainer)
+        return Results.Problem("Running in Docker, the tracker can't change your AI app's settings. Copy them from this screen instead.", statusCode: 400);
+    var url = $"{request.Scheme}://{request.Host}/mcp";
+    var result = AiToolSetup.Run(tool, url, Environment.ProcessPath ?? "JobTracker");
+    log.Log(result.Ok ? LogLevel.Information : LogLevel.Warning, "Set up {Tool}: {Ok}", tool, result.Ok ? "done" : "failed");
+    return Results.Ok(result);
 });
 
 var api = app.MapGroup("/api");
@@ -167,57 +210,35 @@ api.MapPut("/settings", async (SettingsInput input, AppDbContext db) =>
     return Results.Ok(settings);
 });
 
-// ---- AI assistant ------------------------------------------------------------
+// ---- About you (read by AI apps through the connector) ------------------------
 
-api.MapGet("/ai/settings", (AiSettingsStore store) => store.View());
+api.MapGet("/profile", (ProfileStore store) => new ProfileDto(store.Get()));
 
-api.MapPut("/ai/settings", (AiSettingsInput input, AiSettingsStore store) =>
+api.MapPut("/profile", (ProfileDto input, ProfileStore store) =>
 {
-    var s = store.Load();
-    if (input.ApiKey is not null) s.ApiKey = string.IsNullOrWhiteSpace(input.ApiKey) ? null : input.ApiKey.Trim();
-    if (input.Model is not null) s.Model = string.IsNullOrWhiteSpace(input.Model) ? null : input.Model.Trim();
-    if (input.Profile is not null) s.Profile = string.IsNullOrWhiteSpace(input.Profile) ? null : input.Profile.Trim();
-    store.Save(s);
-    return Results.Ok(store.View());
+    store.Set(input.Profile);
+    return Results.Ok(new ProfileDto(store.Get()));
 });
 
-api.MapPost("/chat", async (ChatRequest request, ChatService chat, CancellationToken ct) =>
+app.Lifetime.ApplicationStarted.Register(() =>
 {
-    if (string.IsNullOrWhiteSpace(request.Message))
-        return Results.ValidationProblem(new Dictionary<string, string[]> { ["message"] = ["Write a message."] });
-    try
+    var url = (app.Urls.FirstOrDefault() ?? DefaultUrl)
+        .Replace("://[::]", "://localhost")
+        .Replace("://0.0.0.0", "://localhost")
+        .Replace("://+", "://localhost")
+        .Replace("://*", "://localhost");
+    log.LogInformation("Job Tracker {Version} started at {Url}, data folder {DataDirectory}", AppInfo.Version, url, dataDir);
+    if (standalone)
     {
-        return Results.Ok(await chat.Send(request.ConversationId, request.Message.Trim(), ct));
-    }
-    catch (ChatException ex)
-    {
-        return Results.Problem(ex.Message, statusCode: ex.StatusCode);
-    }
-});
-
-api.MapDelete("/chat/{id}", (string id, ChatService chat) =>
-{
-    chat.Forget(id);
-    return Results.NoContent();
-});
-
-if (standalone)
-{
-    app.Lifetime.ApplicationStarted.Register(() =>
-    {
-        var url = (app.Urls.FirstOrDefault() ?? DefaultUrl)
-            .Replace("://[::]", "://localhost")
-            .Replace("://0.0.0.0", "://localhost")
-            .Replace("://+", "://localhost")
-            .Replace("://*", "://localhost");
         Console.WriteLine();
         Console.WriteLine($"  Job Tracker is running at {url}");
         Console.WriteLine($"  Your data is in {dataDir}");
         Console.WriteLine("  Close this window (or press Ctrl+C) to stop it.");
         Console.WriteLine();
         OpenInBrowser(url);
-    });
-}
+    }
+});
+app.Lifetime.ApplicationStopped.Register(() => log.LogInformation("Job Tracker {Version} stopped", AppInfo.Version));
 
 try
 {
@@ -225,17 +246,16 @@ try
 }
 catch (IOException ex) when (ex.InnerException is AddressInUseException)
 {
-    Console.Error.WriteLine();
-    Console.Error.WriteLine($"  Could not start: {ex.Message}");
-    Console.Error.WriteLine("  Job Tracker may already be running; if so, just open it in your browser.");
-    Console.Error.WriteLine("  Otherwise start it on another port, for example:  JobTracker --urls http://localhost:5200");
-    Console.Error.WriteLine();
-    if (!Console.IsInputRedirected)
-    {
-        Console.Error.WriteLine("  Press Enter to close this window.");
-        Console.ReadLine();
-    }
-    return 1;
+    log.LogCritical(ex, "Could not start: the address is already in use");
+    return StartFailed($"Could not start: {ex.Message}",
+        "Job Tracker may already be running; if so, just open it in your browser.",
+        "Otherwise start it on another port, for example:  JobTracker --urls http://localhost:5200");
+}
+catch (Exception ex)
+{
+    log.LogCritical(ex, "Job Tracker stopped because of an error");
+    return StartFailed($"Job Tracker stopped because of an error: {ex.Message}",
+        $"Details are in {Path.Combine(dataDir, "logs")}.");
 }
 return 0;
 
@@ -271,14 +291,55 @@ static async Task<int> RunMcpStdio(string[] args)
     builder.Logging.SetMinimumLevel(LogLevel.Warning);
 
     var dataDir = AddDatabase(builder.Services, builder.Configuration);
-    builder.Services.AddSingleton(new AiSettingsStore(dataDir));
+    AddLogFiles(builder.Logging, dataDir);
+    builder.Services.AddSingleton(new ProfileStore(dataDir));
     builder.Services.AddJobTrackerMcp().WithStdioServerTransport();
 
     var host = builder.Build();
-    using (var scope = host.Services.CreateScope())
-        await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
-    await host.RunAsync();
-    return 0;
+    var log = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(FileLoggerProvider.AppCategory);
+    LogCrashes(log);
+    try
+    {
+        using (var scope = host.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
+        log.LogInformation("Job Tracker {Version} AI connector (mcp command) started, data folder {DataDirectory}", AppInfo.Version, dataDir);
+        await host.RunAsync();
+        log.LogInformation("Job Tracker {Version} AI connector (mcp command) stopped", AppInfo.Version);
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        log.LogCritical(ex, "The AI connector (mcp command) stopped because of an error");
+        return 1;
+    }
+}
+
+// Warnings and errors from every part of the app, plus its own start and stop lines,
+// go to data/logs/jobtracker-yyyy-MM-dd.log (see Logging/FileLoggerProvider.cs).
+static void AddLogFiles(ILoggingBuilder logging, string dataDir) =>
+    logging.AddProvider(new FileLoggerProvider(Path.Combine(dataDir, "logs")));
+
+static void LogCrashes(ILogger log)
+{
+    AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        log.LogCritical(e.ExceptionObject as Exception, "Unhandled error; the program is closing");
+    TaskScheduler.UnobservedTaskException += (_, e) =>
+        log.LogError(e.Exception, "Unhandled error in a background task");
+}
+
+// The program can't start: say why in the window, and keep it open so the message can be read.
+static int StartFailed(params string[] lines)
+{
+    Console.Error.WriteLine();
+    foreach (var line in lines)
+        Console.Error.WriteLine($"  {line}");
+    Console.Error.WriteLine();
+    if (!Console.IsInputRedirected && Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true")
+    {
+        Console.Error.WriteLine("  Press Enter to close this window.");
+        Console.ReadLine();
+    }
+    return 1;
 }
 
 static void OpenInBrowser(string url)
@@ -300,3 +361,38 @@ static void OpenInBrowser(string url)
 
 static bool IsTime(string? s) => TimeOnly.TryParseExact(s, "HH:mm", out _);
 
+
+static int RunSetup(string[] args, string defaultUrl)
+{
+    var exe = Environment.ProcessPath ?? "JobTracker";
+    var urlArg = args.FirstOrDefault(a => a.StartsWith("--url=", StringComparison.Ordinal))?["--url=".Length..];
+    var tools = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+    if (tools.Length == 0)
+    {
+        Console.WriteLine("Connect Job Tracker to the AI app you already use. Run:");
+        Console.WriteLine();
+        Console.WriteLine("  JobTracker setup <app>      (one or more of the names below)");
+        Console.WriteLine();
+        foreach (var t in AiToolSetup.Tools)
+            Console.WriteLine($"  {t.Id,-16}{t.Name}");
+        Console.WriteLine();
+        Console.WriteLine("Settings files are backed up before they're changed, and only the job-tracker entry is added.");
+        Console.WriteLine($"If Job Tracker runs on another port, add --url=http://localhost:5200/mcp (default {defaultUrl}/mcp).");
+        return 0;
+    }
+
+    var ok = true;
+    foreach (var tool in tools)
+    {
+        var name = AiToolSetup.Tools.FirstOrDefault(t => t.Id == tool)?.Name ?? tool;
+        var result = AiToolSetup.Run(tool, urlArg ?? $"{defaultUrl}/mcp", exe);
+        Console.WriteLine($"{name}: {(result.Ok ? "done" : "not done")}");
+        foreach (var line in result.Message.Split('\n'))
+            Console.WriteLine($"  {line}");
+        Console.WriteLine();
+        ok &= result.Ok;
+    }
+    return ok ? 0 : 1;
+}
+
+record ProfileDto(string? Profile);

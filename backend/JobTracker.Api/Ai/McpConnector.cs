@@ -34,7 +34,7 @@ public static class McpConnector
         services
             .AddMcpServer(o =>
             {
-                o.ServerInfo = new Implementation { Name = "job-tracker", Version = "1.1.0" };
+                o.ServerInfo = new Implementation { Name = "job-tracker", Version = JobTracker.Api.Logging.AppInfo.Version };
                 o.ServerInstructions = Instructions;
             })
             .WithTools<JobMcpTools>()
@@ -46,9 +46,9 @@ public class JobMcpTools
 {
     [McpServerTool(Name = "get_profile", Title = "Get the user's profile", ReadOnly = true, Idempotent = true)]
     [Description("Today's date and what the user wrote about themselves (where they live, preferences, skills). Use it for commute estimates and fit notes.")]
-    public static string GetProfile(AiSettingsStore settings)
+    public static string GetProfile(ProfileStore store)
     {
-        var profile = settings.Load().Profile;
+        var profile = store.Get();
         return JsonSerializer.Serialize(new
         {
             today = DateTime.Now.ToString("yyyy-MM-dd"),
@@ -194,5 +194,18 @@ public class JobMcpPrompts
         add a dated line to its notes with notesAppend. If more than one job could match, ask me which.
 
         {news}
+        """;
+
+    [McpServerPrompt(Name = "job-summary", Title = "Summarize my job search")]
+    [Description("A short overview of your applications: counts by status, what's coming up and what needs a follow-up.")]
+    public static string JobSummary() =>
+        """
+        Summarize my job search from my Job Tracker. Call get_profile for today's date, then list_jobs
+        (and get_job where you need next steps or notes). Don't change anything. Give me:
+        - how many jobs are in each status;
+        - next steps and their dates in the coming two weeks, soonest first, and any that are overdue;
+        - applications with no reply for more than two weeks, which may need a follow-up;
+        - one or two short suggestions for what to do next.
+        Keep it short and use the company and role names.
         """;
 }

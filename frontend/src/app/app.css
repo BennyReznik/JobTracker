@@ -75,11 +75,6 @@ main { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
 button.on { outline: 2px solid var(--accent); }
 
 
-/* Make room for the assistant panel on wide screens */
-@media (min-width: 1000px) {
-  .top.shifted { padding-right: 484px; }
-  main.shifted { margin-right: 470px; margin-left: max(0px, calc((100vw - 470px - 960px) / 2)); }
-}
 
 .top-actions button { white-space: nowrap; }
 

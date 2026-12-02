@@ -25,7 +25,7 @@ RUN dotnet publish -c Release -o /app -p:DebugType=none
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app ./
-ENV ASPNETCORE_URLS=http://+:8080 \
+ENV ASPNETCORE_HTTP_PORTS=8080 \
     DataDirectory=/app/data
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "JobTracker.dll"]
