@@ -9,3 +9,6 @@ dist/
 /data/
 /backups/
 /export/
+/release/
+/practice/
+/.claude/

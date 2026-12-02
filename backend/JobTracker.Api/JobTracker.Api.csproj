@@ -5,6 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>JobTracker.Api</RootNamespace>
+    <!-- The program is called JobTracker (JobTracker.exe on Windows). -->
+    <AssemblyName>JobTracker</AssemblyName>
+    <!-- For the download builds: put the SQLite native library inside the single file too. -->
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,0 +1,16 @@
+# Never send personal data or build output into the image build.
+data/
+backups/
+export/
+practice/
+release/
+.claude/
+.git/
+.github/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+**/*.user
+**/.vs/

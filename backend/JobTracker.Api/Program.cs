@@ -1,18 +1,51 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using JobTracker.Api.Data;
 using JobTracker.Api.Models;
+using Microsoft.AspNetCore.Connections;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
-var builder = WebApplication.CreateBuilder(args);
+const string DefaultUrl = "http://localhost:5100";
 
-// SQLite: the whole database is one small file (see ConnectionStrings:Default).
-var connectionString = builder.Configuration.GetConnectionString("Default")!;
-var dataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
-if (Path.GetDirectoryName(Path.GetFullPath(dataSource)) is { } dataDir)
-    Directory.CreateDirectory(dataDir);
+// Settings and the web pages (wwwroot) are found next to the program,
+// whichever folder it is started from.
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory,
+});
+
+// SQLite: the whole database is one file, data/jobs.db next to the program by default.
+// Set DataDirectory (appsettings.json, environment variable or --DataDirectory=...) to
+// keep it elsewhere; a relative path is taken from the folder the program is started in.
+var dataDir = builder.Configuration["DataDirectory"] is { Length: > 0 } configuredDir
+    ? Path.GetFullPath(configuredDir)
+    : Path.Combine(AppContext.BaseDirectory, "data");
+Directory.CreateDirectory(dataDir);
+var connectionString = new SqliteConnectionStringBuilder
+{
+    DataSource = Path.Combine(dataDir, "jobs.db"),
+}.ToString();
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+
+// Listen on http://localhost:5100 unless an address was given (--urls, ASPNETCORE_URLS, ...).
+var addressConfigured =
+    !string.IsNullOrEmpty(builder.Configuration["urls"]) ||
+    !string.IsNullOrEmpty(builder.Configuration["http_ports"]) ||
+    !string.IsNullOrEmpty(builder.Configuration["https_ports"]) ||
+    builder.Configuration.GetSection("Kestrel:Endpoints").Exists();
+if (!addressConfigured)
+    builder.WebHost.UseUrls(DefaultUrl);
+
+// Run as a downloaded program (not in Docker, not during development):
+// print where it runs and open the browser.
+var standalone =
+    !builder.Environment.IsDevelopment() &&
+    Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true" &&
+    builder.Configuration.GetValue("OpenBrowser", true);
 
 // Enums travel as camelCase strings: "applied", "interviewing", ...
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -27,6 +60,18 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.EnsureCreatedAsync();
 }
+
+// The Angular app (wwwroot). index.html is always revalidated so a new version
+// shows up on a normal refresh; the JS/CSS files have hashed names and can be cached.
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name == "index.html")
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+    },
+});
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
@@ -95,9 +140,62 @@ api.MapPut("/settings", async (SettingsInput input, AppDbContext db) =>
     return Results.Ok(settings);
 });
 
-app.Run();
+if (standalone)
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        var url = (app.Urls.FirstOrDefault() ?? DefaultUrl)
+            .Replace("://[::]", "://localhost")
+            .Replace("://0.0.0.0", "://localhost")
+            .Replace("://+", "://localhost")
+            .Replace("://*", "://localhost");
+        Console.WriteLine();
+        Console.WriteLine($"  Job Tracker is running at {url}");
+        Console.WriteLine($"  Your data is in {dataDir}");
+        Console.WriteLine("  Close this window (or press Ctrl+C) to stop it.");
+        Console.WriteLine();
+        OpenInBrowser(url);
+    });
+}
+
+try
+{
+    await app.RunAsync();
+}
+catch (IOException ex) when (ex.InnerException is AddressInUseException)
+{
+    Console.Error.WriteLine();
+    Console.Error.WriteLine($"  Could not start: {ex.Message}");
+    Console.Error.WriteLine("  Job Tracker may already be running; if so, just open it in your browser.");
+    Console.Error.WriteLine("  Otherwise start it on another port, for example:  JobTracker --urls http://localhost:5200");
+    Console.Error.WriteLine();
+    if (!Console.IsInputRedirected)
+    {
+        Console.Error.WriteLine("  Press Enter to close this window.");
+        Console.ReadLine();
+    }
+    return 1;
+}
+return 0;
 
 // ---- helpers ---------------------------------------------------------------
+
+static void OpenInBrowser(string url)
+{
+    try
+    {
+        if (OperatingSystem.IsWindows())
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        else if (OperatingSystem.IsMacOS())
+            Process.Start("open", url);
+        else
+            Process.Start("xdg-open", url);
+    }
+    catch
+    {
+        // No browser available; the address is printed in the window.
+    }
+}
 
 static Dictionary<string, string[]>? Validate(JobInput i) =>
     string.IsNullOrWhiteSpace(i.Company) && string.IsNullOrWhiteSpace(i.Role)
