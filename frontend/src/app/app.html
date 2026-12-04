@@ -23,7 +23,7 @@
     <button
       class="stat"
       [class.active]="filter() === 'active'"
-      title="Everything except Rejected and Withdrawn"
+      title="Everything except Rejected, Withdrawn and Skipped"
       (click)="setFilter('active')"
     >
       <strong>{{ counts()['active'] }}</strong><span>Active</span>

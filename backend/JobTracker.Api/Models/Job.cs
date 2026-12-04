@@ -7,7 +7,8 @@ public enum JobStatus
     Interviewing,
     Offer,
     Rejected,
-    Withdrawn
+    Withdrawn,
+    Skipped
 }
 
 public class Job

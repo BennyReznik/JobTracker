@@ -4,7 +4,8 @@ export type JobStatus =
   | 'interviewing'
   | 'offer'
   | 'rejected'
-  | 'withdrawn';
+  | 'withdrawn'
+  | 'skipped';
 
 export interface StatusInfo {
   value: JobStatus;
@@ -19,10 +20,11 @@ export const STATUSES: StatusInfo[] = [
   { value: 'offer', label: 'Offer', color: 'var(--s-off)' },
   { value: 'rejected', label: 'Rejected', color: 'var(--s-rej)' },
   { value: 'withdrawn', label: 'Withdrawn', color: 'var(--s-wish)' },
+  { value: 'skipped', label: 'Skipped', color: 'var(--s-wish)' },
 ];
 
-/** Statuses that are finished: hidden by the "Active" filter. */
-export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn'];
+/** Statuses that are finished: hidden by the "Active" filter. Skipped = decided not to apply (reason in notes). */
+export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', 'skipped'];
 
 export const isActive = (s: JobStatus): boolean => !CLOSED_STATUSES.includes(s);
 
@@ -41,7 +43,7 @@ export const SORTS: { value: JobSort; label: string }[] = [
 
 /** Order for the "Status" sort: furthest along first, rejected at the bottom. */
 export const STATUS_SORT_ORDER: readonly JobStatus[] = [
-  'offer', 'interviewing', 'applied', 'wishlist', 'withdrawn', 'rejected',
+  'offer', 'interviewing', 'applied', 'wishlist', 'withdrawn', 'rejected', 'skipped',
 ];
 
 /** What the form edits and the API accepts. */
