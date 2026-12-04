@@ -1,0 +1,70 @@
+<div class="backdrop" (click)="close.emit()">
+  <section class="dialog" (click)="$event.stopPropagation()">
+    <header>
+      <h2>Your profile</h2>
+      <span class="spacer"></span>
+      <button class="small" (click)="close.emit()" title="Close">✕</button>
+    </header>
+    <p class="intro">
+      Your AI app reads this when you share a job: it tells you how well the job fits, offers to draft a cover letter,
+      and estimates the commute. It's saved only on this computer, in the tracker's data folder.
+    </p>
+
+    <div class="body">
+      <h3>About you</h3>
+      <p class="dim">Where you live and what you're looking for, for example office days, roles and salary.</p>
+      <textarea rows="3" [(ngModel)]="about" placeholder="I live in … and look for … roles, up to 3 office days a week."></textarea>
+      <div class="actions">
+        <button (click)="saveAbout()">Save</button>
+        @if (aboutState() === 'saved') { <span class="dim">Saved</span> }
+        @if (aboutState() === 'error') { <span class="bad">Couldn't save</span> }
+      </div>
+
+      <h3>Your resume</h3>
+      @if (resume(); as r) {
+        @if (r.hasResume) {
+          <div class="file">
+            <span class="icon">📄</span>
+            <div class="grow">
+              <strong>{{ r.fileName }}</strong>
+              <div class="dim">{{ r.words }} words · saved {{ r.savedUtc?.slice(0, 10) }}</div>
+            </div>
+            <button class="small" (click)="toggleView()">{{ mode() === 'view' ? 'Hide text' : 'Show text' }}</button>
+          </div>
+        } @else {
+          <p class="dim">
+            Add your resume so your AI app can say whether a job is a good fit and draft cover letters from your real experience.
+          </p>
+        }
+
+        <div class="actions">
+          <label class="button primary" [class.disabled]="busy()">
+            {{ r.hasResume ? 'Replace file' : 'Upload resume' }}
+            <input type="file" accept=".pdf,.docx,.txt,.md" (change)="upload($event)" [disabled]="busy()" hidden />
+          </label>
+          <button (click)="startPaste()" [disabled]="busy()">{{ r.hasResume ? 'Edit text' : 'Paste text' }}</button>
+          @if (r.hasResume) {
+            <button class="danger" (click)="remove()" [disabled]="busy()">Remove</button>
+          }
+          @if (busy()) { <span class="dim">Reading…</span> }
+        </div>
+        <p class="dim small">PDF, Word (.docx) or text. Only the text is kept, so check it below after uploading.</p>
+
+        @if (error(); as e) {
+          <p class="bad">{{ e }}</p>
+        }
+
+        @if (mode() === 'view' && r.hasResume) {
+          <pre class="text">{{ r.text }}</pre>
+        }
+        @if (mode() === 'edit') {
+          <textarea rows="12" [(ngModel)]="draft" placeholder="Paste your resume here."></textarea>
+          <div class="actions">
+            <button class="primary" (click)="saveText()" [disabled]="busy() || !draft.trim()">Save resume</button>
+            <button (click)="mode.set(r.hasResume ? 'view' : 'none')">Cancel</button>
+          </div>
+        }
+      }
+    </div>
+  </section>
+</div>

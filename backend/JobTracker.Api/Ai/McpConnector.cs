@@ -22,8 +22,10 @@ public static class McpConnector
         How to work with it:
         - Start by calling get_profile for today's date and what the user wrote about themselves.
         - When the user gives a job link, read it with your own web tools. If you can't (LinkedIn and other pages that need a login), ask them to paste the job text.
-        - Before adding a job, call list_jobs to check whether it is already tracked. If it is, update it instead of adding a duplicate.
-        - Add jobs with add_job. When the user reports news (they applied, got an interview, a rejection or an offer), find the job with list_jobs and call update_job; use notesAppend for a dated line such as "Outcome: rejection received on 2026-12-01."
+        - Before adding a job, call list_jobs to check whether it is already tracked, including jobs they skipped. If it is, say so and update it instead of adding a duplicate.
+        - When the user shares a job, also judge the fit: call get_resume and compare it with the posting. Give a short verdict (good fit, stretch or poor fit), the main strengths and gaps, and anything from their profile that rules it out, such as location or office days. Then offer three choices: apply with the resume only, have you draft a cover letter, or skip it.
+        - Cover letters: short and plain, about 150-250 words, using only facts from the resume and profile. Never invent experience; if a claim isn't in the resume, ask the user first.
+        - Add jobs with add_job, with the fit verdict, strengths and gaps in the notes. When they decide, set the status: applied (with the date) when they apply, or skipped with the reason in the notes. When they report news (an interview, a rejection or an offer), find the job with list_jobs and call update_job; use notesAppend for a dated line such as "Outcome: rejection received on 2026-12-01."
         - Afterwards, tell the user in a sentence or two what you saved and what is missing.
 
         {JobToolKit.FieldGuide}
@@ -45,8 +47,8 @@ public static class McpConnector
 public class JobMcpTools
 {
     [McpServerTool(Name = "get_profile", Title = "Get the user's profile", ReadOnly = true, Idempotent = true)]
-    [Description("Today's date and what the user wrote about themselves (where they live, preferences, skills). Use it for commute estimates and fit notes.")]
-    public static string GetProfile(ProfileStore store)
+    [Description("Today's date, what the user wrote about themselves (where they live, preferences, skills) and whether they added a resume. Use it for commute estimates and fit notes.")]
+    public static string GetProfile(ProfileStore store, ResumeStore resumes)
     {
         var profile = store.Get();
         return JsonSerializer.Serialize(new
@@ -55,7 +57,18 @@ public class JobMcpTools
             profile = string.IsNullOrWhiteSpace(profile)
                 ? "(The user hasn't written a profile, so leave the commute fields empty.)"
                 : profile,
+            hasResume = resumes.Get() is not null,
         }, JobToolKit.Json);
+    }
+
+    [McpServerTool(Name = "get_resume", Title = "Get the user's resume", ReadOnly = true, Idempotent = true)]
+    [Description("The user's resume as plain text. Use it to judge how well a job fits and to draft cover letters; only state facts that are in it.")]
+    public static string GetResume(ResumeStore resumes)
+    {
+        var r = resumes.Get();
+        return r is null
+            ? "The user hasn't added a resume yet. Ask them to add it in Job Tracker (the Your profile button), or to paste it here."
+            : $"Resume ({r.FileName}, saved {r.SavedUtc:yyyy-MM-dd}):\n\n{r.Text}";
     }
 
     [McpServerTool(Name = "list_jobs", Title = "List tracked jobs", ReadOnly = true, Idempotent = true)]
@@ -184,6 +197,31 @@ public class JobMcpPrompts
         (if it's a link you can't open, ask me to paste the text), check list_jobs for a duplicate, then add it.
 
         {posting}
+        """;
+
+    [McpServerPrompt(Name = "job-fit", Title = "Should I apply?")]
+    [Description("Check a job against your resume and get a recommendation: apply, draft a cover letter, or skip.")]
+    public static string JobFit([Description("A job link or the full job description")] string posting) =>
+        $"""
+        Should I apply to this job? Follow the Job Tracker instructions: get my profile and my resume, read the
+        posting (if it's a link you can't open, ask me to paste the text) and check list_jobs in case I already
+        applied or skipped it. Then tell me briefly how well it fits: strengths, gaps, and anything in my profile
+        that rules it out. End by asking whether I want to apply with my resume only, have you draft a cover
+        letter, or skip it. Add it to the tracker once I decide.
+
+        {posting}
+        """;
+
+    [McpServerPrompt(Name = "cover-letter", Title = "Draft a cover letter")]
+    [Description("Draft a short cover letter for a job, using only facts from your resume.")]
+    public static string CoverLetter([Description("The company and role, a job link, or the job description")] string job) =>
+        $"""
+        Draft a short cover letter for this job. Get my profile and my resume first, and find the job in
+        list_jobs if it's tracked. Keep it plain and about 150-250 words, and only use facts that are in my
+        resume or profile; if something would help but isn't there, ask me instead of guessing. Show me the
+        draft, then add a line to the job's notes with notesAppend saying a cover letter was drafted.
+
+        {job}
         """;
 
     [McpServerPrompt(Name = "job-update", Title = "Record news about a job")]

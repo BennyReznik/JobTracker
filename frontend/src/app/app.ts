@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConnectAi } from './connect-ai';
+import { Profile } from './profile';
 import {
   Job, JobFilter, JobInput, JobSort, JobStatus, SORTS, STATUSES, STATUS_SORT_ORDER, StatusInfo, emptyJob, isActive,
 } from './job.model';
@@ -22,7 +23,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi],
+  imports: [FormsModule, ConnectAi, Profile],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -166,6 +167,7 @@ export class App implements OnInit {
   // ---- your AI app ----
 
   readonly connectOpen = signal(false);
+  readonly profileOpen = signal(false);
 
   /** Your AI app may have added or changed jobs while the page was open. */
   async refresh(): Promise<void> {

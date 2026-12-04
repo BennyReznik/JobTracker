@@ -2,6 +2,7 @@
   <h1>Job Search Tracker</h1>
   <div class="top-actions">
     <button (click)="refresh()" title="Show jobs your AI app added or changed">↻ Refresh</button>
+    <button (click)="profileOpen.set(true)" title="About you and your resume, for your AI app">👤 Your profile</button>
     <button (click)="connectOpen.set(true)">🔌 Connect your AI</button>
     <button class="primary" (click)="openNew()">+ Add job</button>
   </div>
@@ -9,6 +10,10 @@
 
 @if (connectOpen()) {
   <app-connect-ai (close)="connectOpen.set(false); refresh()" />
+}
+
+@if (profileOpen()) {
+  <app-profile (close)="profileOpen.set(false)" />
 }
 
 <main>

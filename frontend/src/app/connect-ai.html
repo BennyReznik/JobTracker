@@ -57,14 +57,11 @@
           The connection works only on this computer. Click ↻ Refresh to see what it changed.
         </p>
 
-        <h4>About you (optional)</h4>
-        <p class="dim">Your AI app reads this for commute estimates and a short "fit" note, for example where you live and what you're looking for.</p>
-        <textarea rows="3" [(ngModel)]="profile" placeholder="I live in … and look for … roles, up to 3 office days a week."></textarea>
-        <div class="profile-actions">
-          <button (click)="saveProfile()">Save</button>
-          @if (profileState() === 'saved') { <span class="dim">Saved</span> }
-          @if (profileState() === 'error') { <span class="bad">Couldn't save</span> }
-        </div>
+        <h4>Tip: add your resume</h4>
+        <p class="dim">
+          In <strong>👤 Your profile</strong>, add where you live and your resume. Then your AI app can tell you how well a job fits,
+          offer to draft a cover letter and estimate the commute.
+        </p>
       </div>
     </div>
   </section>

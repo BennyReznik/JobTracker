@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import { JobService } from './job.service';
 
 interface ConnectInfo {
   inContainer: boolean;
@@ -48,7 +47,8 @@ const json = (o: unknown) => JSON.stringify(o, null, 2);
 const stdioServer = (c: Ctx) => c.stdio ?? { command: 'npx', args: ['-y', 'mcp-remote', c.url] };
 
 const USE_IT =
-  'Then paste a job link or description in its chat and ask it to add the job to Job Tracker. ' +
+  'Then paste a job link or description in its chat. With your resume added (Your profile), it tells you how well the job fits ' +
+  'and offers to draft a cover letter, then adds the job to Job Tracker. ' +
   'It can also record news, like "I applied to Acme today" or "Acme rejected me", or summarize your job search.';
 
 export const AGENTS: Agent[] = [
@@ -65,7 +65,7 @@ export const AGENTS: Agent[] = [
         code: json({ mcpServers: { 'job-tracker': stdioServer(c) } }),
       },
       { text: 'Quit Claude Desktop completely and open it again. ' + USE_IT },
-      { text: 'Shortcuts: click + → Add from job-tracker → "Add a job", "Record news about a job" or "Summarize my job search".' },
+      { text: 'Shortcuts: click + → Add from job-tracker → "Should I apply?", "Add a job", "Draft a cover letter", "Record news about a job" or "Summarize my job search".' },
       ...(c.stdio ? [] : [{ text: 'Because the tracker runs in Docker, this uses Node.js (npx) to connect, and the tracker must be running.' }]),
     ],
   },
@@ -77,7 +77,7 @@ export const AGENTS: Agent[] = [
     steps: (c) => [
       { text: 'Or by hand: run this once in a terminal:', code: `claude mcp add --transport http --scope user job-tracker ${c.url}` },
       { text: 'Keep the tracker running while you use it. ' + USE_IT },
-      { text: 'Shortcuts: /mcp__job-tracker__add-job, /mcp__job-tracker__job-update and /mcp__job-tracker__job-summary.' },
+      { text: 'Shortcuts: /mcp__job-tracker__job-fit, /mcp__job-tracker__add-job, /mcp__job-tracker__cover-letter, /mcp__job-tracker__job-update and /mcp__job-tracker__job-summary.' },
     ],
   },
   {
@@ -145,7 +145,6 @@ export const AGENTS: Agent[] = [
 })
 export class ConnectAi implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly api = inject(JobService);
 
   readonly close = output<void>();
 
@@ -156,9 +155,6 @@ export class ConnectAi implements OnInit {
 
   readonly settingUp = signal(false);
   readonly setupResult = signal<SetupResult | null>(null);
-
-  profile = '';
-  readonly profileState = signal<'idle' | 'saved' | 'error'>('idle');
 
   readonly ctx = computed<Ctx>(() => {
     const info = this.info();
@@ -191,11 +187,6 @@ export class ConnectAi implements OnInit {
     } catch {
       /* the HTTP setup still works without it */
     }
-    try {
-      this.profile = await this.api.getProfile();
-    } catch {
-      /* leave it empty */
-    }
   }
 
   select(a: Agent): void {
@@ -215,16 +206,6 @@ export class ConnectAi implements OnInit {
       this.setupResult.set({ ok: false, message: 'The tracker couldn\'t do it. Follow the steps below instead.' });
     } finally {
       this.settingUp.set(false);
-    }
-  }
-
-  async saveProfile(): Promise<void> {
-    try {
-      await this.api.saveProfile(this.profile);
-      this.profileState.set('saved');
-      setTimeout(() => this.profileState.set('idle'), 1500);
-    } catch {
-      this.profileState.set('error');
     }
   }
 

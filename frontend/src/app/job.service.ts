@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Job, JobInput, Settings } from './job.model';
+import { Job, JobInput, Resume, Settings } from './job.model';
 
 @Injectable({ providedIn: 'root' })
 export class JobService {
@@ -39,5 +39,24 @@ export class JobService {
 
   saveProfile(profile: string): Promise<void> {
     return firstValueFrom(this.http.put<unknown>('/api/profile', { profile })).then(() => undefined);
+  }
+
+  getResume(): Promise<Resume> {
+    return firstValueFrom(this.http.get<Resume>('/api/resume'));
+  }
+
+  /** Sends a .pdf, .docx, .txt or .md file; the server keeps only its text. */
+  uploadResume(file: File): Promise<Resume> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    return firstValueFrom(this.http.post<Resume>('/api/resume/upload', body));
+  }
+
+  saveResumeText(text: string, fileName: string | null): Promise<Resume> {
+    return firstValueFrom(this.http.put<Resume>('/api/resume', { text, fileName }));
+  }
+
+  deleteResume(): Promise<void> {
+    return firstValueFrom(this.http.delete<void>('/api/resume'));
   }
 }

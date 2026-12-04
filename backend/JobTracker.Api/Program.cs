@@ -56,6 +56,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // "About you", which AI apps read for commute estimates and fit notes.
 var profileStore = new ProfileStore(dataDir);
 builder.Services.AddSingleton(profileStore);
+builder.Services.AddSingleton(new ResumeStore(dataDir));
 
 // The connector for the user's own AI app, at /mcp (see Ai/McpConnector.cs).
 builder.Services.AddJobTrackerMcp().WithHttpTransport(o => o.Stateless = true);
@@ -219,6 +220,49 @@ api.MapPut("/profile", (ProfileDto input, ProfileStore store) =>
     store.Set(input.Profile);
     return Results.Ok(new ProfileDto(store.Get()));
 });
+// ---- Resume (read by AI apps to judge fit and draft cover letters) -------------
+
+static object ResumeDto(ResumeStore.Resume? r) => r is null
+    ? new { hasResume = false }
+    : new { hasResume = true, r.FileName, r.SavedUtc, Words = r.Text.Split((char[])[' ', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries).Length, r.Text };
+
+api.MapGet("/resume", (ResumeStore store) => ResumeDto(store.Get()));
+
+// Upload a .pdf, .docx, .txt or .md file; only its text is kept.
+api.MapPost("/resume/upload", async (IFormFile file, ResumeStore store) =>
+{
+    if (file.Length > 10 * 1024 * 1024)
+        return Results.Problem("The file is larger than 10 MB.", statusCode: 400);
+    try
+    {
+        await using var s = file.OpenReadStream();
+        var text = ResumeStore.ExtractText(file.FileName, s);
+        return Results.Ok(ResumeDto(store.Set(file.FileName, text)));
+    }
+    catch (InvalidDataException ex)
+    {
+        return Results.Problem(ex.Message, statusCode: 400);
+    }
+}).DisableAntiforgery();
+
+// Paste or edit the text.
+api.MapPut("/resume", (ResumeTextDto input, ResumeStore store) =>
+{
+    try
+    {
+        return Results.Ok(ResumeDto(store.Set(input.FileName ?? "Pasted text", input.Text ?? "")));
+    }
+    catch (InvalidDataException ex)
+    {
+        return Results.Problem(ex.Message, statusCode: 400);
+    }
+});
+
+api.MapDelete("/resume", (ResumeStore store) =>
+{
+    store.Clear();
+    return Results.NoContent();
+});
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {
@@ -293,6 +337,7 @@ static async Task<int> RunMcpStdio(string[] args)
     var dataDir = AddDatabase(builder.Services, builder.Configuration);
     AddLogFiles(builder.Logging, dataDir);
     builder.Services.AddSingleton(new ProfileStore(dataDir));
+    builder.Services.AddSingleton(new ResumeStore(dataDir));
     builder.Services.AddJobTrackerMcp().WithStdioServerTransport();
 
     var host = builder.Build();
@@ -396,3 +441,4 @@ static int RunSetup(string[] args, string defaultUrl)
 }
 
 record ProfileDto(string? Profile);
+record ResumeTextDto(string? FileName, string? Text);

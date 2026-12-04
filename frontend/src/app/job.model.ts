@@ -95,3 +95,12 @@ export function emptyJob(): JobInput {
     transitNote: null,
   };
 }
+
+/** The resume AI apps read to judge fit and draft cover letters (only its text is kept). */
+export interface Resume {
+  hasResume: boolean;
+  fileName?: string;
+  savedUtc?: string;
+  words?: number;
+  text?: string;
+}
