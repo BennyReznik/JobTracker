@@ -41,6 +41,11 @@ export class JobService {
     return firstValueFrom(this.http.put<unknown>('/api/profile', { profile })).then(() => undefined);
   }
 
+  /** Whether an AI app has used the connector yet. */
+  getAiStatus(): Promise<{ connected: boolean; sinceUtc?: string | null }> {
+    return firstValueFrom(this.http.get<{ connected: boolean; sinceUtc?: string | null }>('/api/ai/status'));
+  }
+
   getResume(): Promise<Resume> {
     return firstValueFrom(this.http.get<Resume>('/api/resume'));
   }

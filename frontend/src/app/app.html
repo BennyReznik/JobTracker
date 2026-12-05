@@ -3,7 +3,26 @@
   <div class="top-actions">
     <button (click)="refresh()" title="Show jobs your AI app added or changed">↻ Refresh</button>
     <button (click)="profileOpen.set(true)" title="About you and your resume, for your AI app">👤 Your profile</button>
-    <button (click)="connectOpen.set(true)">🔌 Connect your AI</button>
+    <span class="hint-anchor">
+      <button
+        (click)="openConnect()"
+        [class.nudge]="!aiConnected()"
+        [attr.aria-describedby]="showConnectHint() ? 'connect-hint' : null"
+      >🔌 Connect your AI</button>
+      @if (showConnectHint()) {
+        <div class="connect-hint" id="connect-hint" role="note">
+          <strong>Start here: connect your AI app</strong>
+          <p>
+            Use Claude, Cursor, VS Code or another AI app you already have. Paste a job link in its chat and it adds the
+            job here, tells you if it fits your resume and drafts a cover letter. It takes a minute, with no API key.
+          </p>
+          <div class="hint-actions">
+            <button class="primary" (click)="openConnect()">Connect now</button>
+            <button (click)="dismissConnectHint()">Not now</button>
+          </div>
+        </div>
+      }
+    </span>
     <button class="primary" (click)="openNew()">+ Add job</button>
   </div>
 </header>
