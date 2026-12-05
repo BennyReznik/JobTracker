@@ -57,6 +57,8 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 var profileStore = new ProfileStore(dataDir);
 builder.Services.AddSingleton(profileStore);
 builder.Services.AddSingleton(new ResumeStore(dataDir));
+var aiConnection = new AiConnection(dataDir);
+builder.Services.AddSingleton(aiConnection);
 
 // The connector for the user's own AI app, at /mcp (see Ai/McpConnector.cs).
 builder.Services.AddJobTrackerMcp().WithHttpTransport(o => o.Stateless = true);
@@ -85,6 +87,9 @@ app.Use(async (ctx, next) =>
         ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
         return;
     }
+    // An AI app talking to the connector: the page can stop pointing to "Connect your AI".
+    if (HttpMethods.IsPost(method) && ctx.Request.Path.StartsWithSegments("/mcp"))
+        aiConnection.MarkUsed();
     await next();
 });
 
@@ -134,6 +139,10 @@ app.MapGet("/api/ai/connect", () =>
         OperatingSystem = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsMacOS() ? "macos" : "linux",
     };
 });
+
+// Whether an AI app has used the connector yet; until then the page hints at "Connect your AI".
+app.MapGet("/api/ai/status", (AiConnection connection) =>
+    connection.FirstUsedUtc is { } since ? new AiStatusDto(true, since) : new AiStatusDto(false, null));
 
 // "Set it up for me": add the connector to the chosen AI app's settings on this computer.
 app.MapPost("/api/ai/setup/{tool}", (string tool, HttpRequest request) =>
@@ -348,6 +357,8 @@ static async Task<int> RunMcpStdio(string[] args)
         using (var scope = host.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
         log.LogInformation("Job Tracker {Version} AI connector (mcp command) started, data folder {DataDirectory}", AppInfo.Version, dataDir);
+        // An AI app started the connector, so it's set up: the page stops pointing to "Connect your AI".
+        new AiConnection(dataDir).MarkUsed();
         await host.RunAsync();
         log.LogInformation("Job Tracker {Version} AI connector (mcp command) stopped", AppInfo.Version);
         return 0;
@@ -442,3 +453,4 @@ static int RunSetup(string[] args, string defaultUrl)
 
 record ProfileDto(string? Profile);
 record ResumeTextDto(string? FileName, string? Text);
+record AiStatusDto(bool Connected, DateTime? SinceUtc);

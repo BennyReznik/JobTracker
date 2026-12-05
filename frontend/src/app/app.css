@@ -78,3 +78,28 @@ button.on { outline: 2px solid var(--accent); }
 
 .top-actions button { white-space: nowrap; }
 
+/* "Connect your AI" hint for new users, until an AI app has used the connector. */
+.hint-anchor { position: relative; display: inline-flex; }
+button.nudge { position: relative; border-color: var(--accent); }
+button.nudge::after {
+  content: ''; position: absolute; top: -4px; right: -4px; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--surface); animation: nudge 1.8s ease-out infinite;
+}
+@keyframes nudge {
+  0% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px rgb(79 140 255 / 0.6); }
+  100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 12px rgb(79 140 255 / 0); }
+}
+.connect-hint {
+  position: absolute; top: calc(100% + 12px); right: 0; z-index: 20; width: min(320px, calc(100vw - 32px));
+  padding: 14px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--accent);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35); white-space: normal; text-align: left;
+}
+.connect-hint::before {
+  content: ''; position: absolute; top: -7px; right: 40px; width: 12px; height: 12px; rotate: 45deg;
+  background: var(--surface); border-left: 1px solid var(--accent); border-top: 1px solid var(--accent);
+}
+.connect-hint strong { font-size: 15px; }
+.connect-hint p { margin: 6px 0 12px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.hint-actions { display: flex; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { button.nudge::after { animation: none; } }
+

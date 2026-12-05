@@ -9,6 +9,7 @@ import { JobService } from './job.service';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
+const CONNECT_HINT_KEY = 'jobTracker.connectHint';
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -96,6 +97,7 @@ export class App implements OnInit {
       this.jobs.set(jobs);
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
+      await this.checkAiStatus();
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     } finally {
@@ -169,6 +171,31 @@ export class App implements OnInit {
   readonly connectOpen = signal(false);
   readonly profileOpen = signal(false);
 
+  /** False until an AI app has used the connector; starts true so the hint doesn't flash on load. */
+  readonly aiConnected = signal(true);
+  /** "Not now" on the hint: hide the bubble, but keep the dot on the button until an AI app connects. */
+  readonly connectHintDismissed = signal(localStorage.getItem(CONNECT_HINT_KEY) === 'dismissed');
+  readonly showConnectHint = computed(
+    () => !this.loading() && !this.aiConnected() && !this.connectHintDismissed() && !this.connectOpen(),
+  );
+
+  openConnect(): void {
+    this.connectOpen.set(true);
+  }
+
+  dismissConnectHint(): void {
+    this.connectHintDismissed.set(true);
+    localStorage.setItem(CONNECT_HINT_KEY, 'dismissed');
+  }
+
+  private async checkAiStatus(): Promise<void> {
+    try {
+      this.aiConnected.set((await this.api.getAiStatus()).connected);
+    } catch {
+      // An older or unreachable backend: no hint.
+    }
+  }
+
   /** Your AI app may have added or changed jobs while the page was open. */
   async refresh(): Promise<void> {
     try {
@@ -177,6 +204,7 @@ export class App implements OnInit {
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     }
+    await this.checkAiStatus();
   }
 
   // ---- dialog ----
