@@ -103,3 +103,13 @@ button.nudge::after {
 .hint-actions { display: flex; gap: 8px; }
 @media (prefers-reduced-motion: reduce) { button.nudge::after { animation: none; } }
 
+/* Narrow screens: the title on its own line, the buttons wrap and share the width. */
+@media (max-width: 720px) {
+  .top { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 16px; }
+  .top-actions { flex-wrap: wrap; }
+  .top-actions > button, .hint-anchor { flex: 1 1 auto; }
+  .hint-anchor > button { flex: 1; }
+  .connect-hint { left: 0; right: auto; }
+  .connect-hint::before { left: 40px; right: auto; }
+}
+
