@@ -29,6 +29,11 @@ interface Agent {
   /** The tracker can add itself to this app's settings ("Set it up for me" / JobTracker setup <id>). */
   autoSetup: boolean;
   steps: (ctx: Ctx) => Step[];
+  /**
+   * For apps that can run commands or edit files themselves: how to add the connector by hand,
+   * finishing the sentence "If that doesn't work, ...". Used in the message to paste into the app's chat.
+   */
+  selfSetup?: (ctx: Ctx) => string;
 }
 
 interface Ctx {
@@ -79,6 +84,7 @@ export const AGENTS: Agent[] = [
       { text: 'Keep the tracker running while you use it. ' + USE_IT },
       { text: 'Shortcuts: /mcp__job-tracker__job-fit, /mcp__job-tracker__add-job, /mcp__job-tracker__cover-letter, /mcp__job-tracker__job-update and /mcp__job-tracker__job-summary.' },
     ],
+    selfSetup: (c) => `run: claude mcp add --transport http --scope user job-tracker ${c.url}`,
   },
   {
     id: 'cursor',
@@ -89,6 +95,8 @@ export const AGENTS: Agent[] = [
       { text: 'Or by hand: open Cursor Settings → MCP → Add new MCP server, or edit ~/.cursor/mcp.json, and add:', code: json({ mcpServers: { 'job-tracker': { url: c.url } } }) },
       { text: 'Keep the tracker running. ' + USE_IT },
     ],
+    selfSetup: (c) =>
+      `add it to ~/.cursor/mcp.json under "mcpServers" as ${JSON.stringify({ 'job-tracker': { url: c.url } })}, keeping what's already there.`,
   },
   {
     id: 'vscode',
@@ -99,6 +107,8 @@ export const AGENTS: Agent[] = [
       { text: 'Or by hand: run "MCP: Add Server…" from the Command Palette, choose HTTP and enter the address below. Or add this to your user mcp.json:', code: json({ servers: { 'job-tracker': { type: 'http', url: c.url } } }) },
       { text: 'Open Copilot Chat in Agent mode and keep the tracker running. ' + USE_IT },
     ],
+    selfSetup: (c) =>
+      `add it to my VS Code user mcp.json under "servers" as ${JSON.stringify({ 'job-tracker': { type: 'http', url: c.url } })}, keeping what's already there.`,
   },
   {
     id: 'codex',
@@ -113,6 +123,10 @@ export const AGENTS: Agent[] = [
         { text: 'Start a new Codex session. ' + USE_IT },
       ];
     },
+    selfSetup: (c) => {
+      const s = stdioServer(c);
+      return `add this to ~/.codex/config.toml: [mcp_servers.job-tracker] with command = '${s.command}' and args = [${s.args.map((a) => `'${a}'`).join(', ')}].`;
+    },
   },
   {
     id: 'gemini',
@@ -123,6 +137,8 @@ export const AGENTS: Agent[] = [
       { text: 'Or by hand: add this to ~/.gemini/settings.json (merge it into "mcpServers" if the file already has one):', code: json({ mcpServers: { 'job-tracker': { httpUrl: c.url } } }) },
       { text: 'Keep the tracker running. ' + USE_IT },
     ],
+    selfSetup: (c) =>
+      `add it to ~/.gemini/settings.json under "mcpServers" as ${JSON.stringify({ 'job-tracker': { httpUrl: c.url } })}, keeping what's already there.`,
   },
   {
     id: 'other',
@@ -134,6 +150,7 @@ export const AGENTS: Agent[] = [
       ...(c.stdio ? [{ text: 'If it starts servers as a command (stdio) instead, use:', code: [c.stdio.command, ...c.stdio.args].map((a) => (a.includes(' ') ? `"${a}"` : a)).join(' ') }] : []),
       { text: USE_IT },
     ],
+    selfSetup: () => 'add it to your MCP settings (Streamable HTTP, at the address above).',
   },
 ];
 
@@ -178,7 +195,28 @@ export class ConnectAi implements OnInit {
   );
   readonly setupCommand = computed(() => {
     const p = this.info()?.programPath;
-    return p ? `"${p}" setup ${this.selected().id}` : `JobTracker setup ${this.selected().id}`;
+    const command = p ? `"${p}" setup ${this.selected().id}` : `JobTracker setup ${this.selected().id}`;
+    // The command assumes the default address; on another port, say which one.
+    return this.ctx().url === 'http://localhost:5100/mcp' ? command : `${command} --url=${this.ctx().url}`;
+  });
+
+  /** A message to paste into an AI app that can run commands or edit files, so it connects itself. */
+  readonly askMessage = computed(() => {
+    const a = this.selected();
+    if (!a.selfSetup) return null;
+    const c = this.ctx();
+    const lines = [
+      `Please connect Job Tracker to yourself as an MCP server named "job-tracker". ` +
+        `Job Tracker is running on this computer, and its MCP server is at ${c.url} (Streamable HTTP).`,
+    ];
+    if (this.canSetup()) {
+      lines.push(`The easiest way is to run this command. It adds the server to your settings and backs up the old file first:\n${this.setupCommand()}`);
+      lines.push(`If that doesn't work, ${a.selfSetup(c)}`);
+    } else {
+      lines.push(a.selfSetup(c).replace(/^\w/, (ch) => ch.toUpperCase()));
+    }
+    lines.push('Then tell me if I need to restart you or start a new session before I can use it.');
+    return lines.join('\n\n');
   });
 
   async ngOnInit(): Promise<void> {

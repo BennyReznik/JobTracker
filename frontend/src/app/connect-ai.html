@@ -35,6 +35,20 @@
           <p class="dim">The tracker runs in Docker, so it can't change your AI app's settings. Copy them from the steps below.</p>
         }
 
+        @if (askMessage(); as msg) {
+          <div class="ask">
+            <h4>Or ask {{ selected().name === 'Other' ? 'your AI app' : selected().name }} to do it</h4>
+            <p class="dim">
+              {{ selected().name === 'Other' ? 'If your AI app can run commands or edit files, it' : selected().name }}
+              can set this up itself. Paste this in its chat:
+            </p>
+            <div class="code">
+              <pre>{{ msg }}</pre>
+              <button class="small" (click)="copy(msg)">{{ copied() === msg ? 'Copied' : 'Copy' }}</button>
+            </div>
+          </div>
+        }
+
         <ol>
           @for (s of steps(); track $index) {
             <li>

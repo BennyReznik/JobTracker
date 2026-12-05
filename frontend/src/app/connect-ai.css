@@ -44,6 +44,9 @@ li { margin-bottom: 12px; }
 .result.bad, .bad { border-color: color-mix(in srgb, #d0453a 50%, var(--border)); background: color-mix(in srgb, #d0453a 10%, transparent); }
 span.bad { background: none; color: #d0453a; font-size: 13.5px; }
 h4 { margin: 18px 0 2px; }
+.ask { margin: 14px 0 4px; }
+.ask h4 { margin: 0 0 2px; }
+.ask p { margin: 0 0 8px; }
 textarea { width: 100%; box-sizing: border-box; margin-top: 6px; }
 .profile-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
 code { font-size: 12.5px; overflow-wrap: anywhere; }
