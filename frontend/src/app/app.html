@@ -146,6 +146,23 @@
     <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm">
       <h2>{{ editing() ? 'Edit job' : 'Add job' }}</h2>
 
+      @if (!editing()) {
+        <div class="ai-tip">
+          <span class="ai-tip-icon" aria-hidden="true">✨</span>
+          <p>
+            <strong>Let your AI app fill this in.</strong>
+            @if (aiConnected()) {
+              Paste the job link or description in its chat, for example "Add this job: …". It adds the job here with the
+              commute and the key requirements. Then click ↻ Refresh to see it.
+            } @else {
+              Connect it once, then paste a job link or description in its chat and it adds the job here, with the commute
+              and the key requirements.
+              <button type="button" class="link" (click)="closeDialog(); openConnect()">Connect your AI</button>
+            }
+          </p>
+        </div>
+      }
+
       <div class="grid">
         <label>Company <input name="company" [(ngModel)]="form.company" required /></label>
         <label>Role <input name="role" [(ngModel)]="form.role" required /></label>
