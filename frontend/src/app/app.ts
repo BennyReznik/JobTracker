@@ -176,7 +176,10 @@ export class App implements OnInit {
   /** "Not now" on the hint: hide the bubble, but keep the dot on the button until an AI app connects. */
   readonly connectHintDismissed = signal(localStorage.getItem(CONNECT_HINT_KEY) === 'dismissed');
   readonly showConnectHint = computed(
-    () => !this.loading() && !this.aiConnected() && !this.connectHintDismissed() && !this.connectOpen(),
+    () =>
+      !this.loading() && !this.aiConnected() && !this.connectHintDismissed() &&
+      // Not over an open window.
+      !this.connectOpen() && !this.profileOpen() && !this.dialogOpen(),
   );
 
   openConnect(): void {
