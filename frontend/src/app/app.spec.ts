@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { Job, JobInput } from './job.model';
@@ -17,7 +18,7 @@ class FakeJobService {
     this.saved.push(input);
     return { ...input, id: 'new', updatedUtc: '2026-12-06T10:00:00Z' } as Job;
   });
-  update = vi.fn(async (id: string, input: JobInput) => {
+  update = vi.fn(async (id: string, input: JobInput, _openedVersion?: string) => {
     this.saved.push(input);
     return { ...input, id, updatedUtc: '2026-12-06T10:00:00Z' } as Job;
   });
@@ -244,8 +245,53 @@ describe('App', () => {
       app.openEdit(app.jobs()[0]);
       app.form.status = 'interviewing';
       await app.save();
-      expect(api.update).toHaveBeenCalledWith('Acme', expect.objectContaining({ status: 'interviewing' }));
+      // Sends the version the window opened, so the server can refuse if the job changed meanwhile.
+      expect(api.update).toHaveBeenCalledWith(
+        'Acme',
+        expect.objectContaining({ status: 'interviewing' }),
+        '2026-12-01T10:00:00Z',
+      );
       expect(app.jobs()[0].status).toBe('interviewing');
+    });
+  });
+
+  describe('when the AI app changed the job after the Edit window opened', () => {
+    const byAi = job({ company: 'Acme', status: 'interviewing', notes: 'Call on Monday', updatedUtc: '2026-12-06T09:00:00Z' });
+
+    async function saveStale(): Promise<App> {
+      const app = await start([job({ company: 'Acme', status: 'applied' })]);
+      api.update.mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: byAi }));
+      app.openEdit(app.jobs()[0]);
+      app.form.status = 'rejected';
+      await app.save();
+      return app;
+    }
+
+    it('keeps the window and the edits, and shows the newer version in the list', async () => {
+      const app = await saveStale();
+      expect(app.dialogOpen()).toBe(true);
+      expect(app.conflict()).toEqual(byAi);
+      expect(app.form.status).toBe('rejected');
+      expect(app.jobs()[0].status).toBe('interviewing');
+      expect(app.error()).toBeNull();
+    });
+
+    it('"Load the latest" replaces the edits with the newer version', async () => {
+      const app = await saveStale();
+      app.loadLatest();
+      expect(app.conflict()).toBeNull();
+      expect(app.form.status).toBe('interviewing');
+      expect(app.form.notes).toBe('Call on Monday');
+      expect(app.dialogOpen()).toBe(true);
+    });
+
+    it('"Save mine anyway" saves the edits over the newer version', async () => {
+      const app = await saveStale();
+      await app.saveMineAnyway();
+      expect(api.update).toHaveBeenLastCalledWith('Acme', expect.objectContaining({ status: 'rejected' }), '2026-12-06T09:00:00Z');
+      expect(app.jobs()[0].status).toBe('rejected');
+      expect(app.conflict()).toBeNull();
+      expect(app.dialogOpen()).toBe(false);
     });
   });
 });

@@ -178,12 +178,16 @@ api.MapPost("/jobs", async (JobInput input, AppDbContext db) =>
     return Results.Created($"/api/jobs/{job.Id}", job);
 });
 
-api.MapPut("/jobs/{id:guid}", async (Guid id, JobInput input, AppDbContext db) =>
+api.MapPut("/jobs/{id:guid}", async (Guid id, JobInput input, HttpRequest request, AppDbContext db) =>
 {
     if (JobRules.Validate(input) is { } errors) return Results.ValidationProblem(errors);
 
     var job = await db.Jobs.FindAsync(id);
     if (job is null) return Results.NotFound();
+
+    // The page sends the version it opened (If-Match: "<updatedUtc>"). If the job changed since,
+    // for example because the user's AI app updated it, don't overwrite that: return the current job.
+    if (JobRules.IsStale(request.Headers.IfMatch, job)) return Results.Conflict(job);
 
     JobRules.Apply(job, input);
     await db.SaveChangesAsync();

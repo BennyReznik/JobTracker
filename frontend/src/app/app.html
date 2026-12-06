@@ -193,6 +193,19 @@
         <label class="wide">Notes <textarea rows="4" name="notes" [(ngModel)]="form.notes"></textarea></label>
       </div>
 
+      @if (conflict()) {
+        <div class="conflict" role="alert">
+          <p>
+            <strong>This job changed after you opened it</strong>, probably by your AI app, so your edits weren't
+            saved. Load the latest version, or save yours over it.
+          </p>
+          <div class="hint-actions">
+            <button type="button" class="primary" (click)="loadLatest()">Load the latest</button>
+            <button type="button" (click)="saveMineAnyway()">Save mine anyway</button>
+          </div>
+        </div>
+      }
+
       <div class="actions">
         @if (editing()) {
           <button type="button" class="danger" (click)="remove()">Delete</button>

@@ -117,6 +117,13 @@ button.nudge::after {
   cursor: pointer; text-decoration: underline;
 }
 
+/* Edit window: the job was changed elsewhere (usually by the AI app) after the window was opened. */
+.conflict {
+  margin-top: 14px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+.conflict p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; }
+
 /* Narrow screens: the title on its own line, the buttons wrap and share the width. */
 @media (max-width: 720px) {
   .top { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 16px; }
