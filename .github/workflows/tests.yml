@@ -1,10 +1,12 @@
 # Runs the web page tests (Vitest) and the API tests (xUnit) on every push and pull request.
+# The release workflow also runs them first, so a version can't be published with failing tests.
 name: Tests
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
