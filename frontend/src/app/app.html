@@ -182,16 +182,21 @@
         <label class="wide">Posting URL <input name="url" [(ngModel)]="form.url" /></label>
         <label class="wide">Location <input name="location" [(ngModel)]="form.location" /></label>
 
-        <label>Car min (min) <input type="number" min="0" name="carMin" [(ngModel)]="form.carMin" /></label>
-        <label>Car max (min) <input type="number" min="0" name="carMax" [(ngModel)]="form.carMax" /></label>
+        <label>Car min (min) <input type="number" min="0" max="1440" name="carMin" [(ngModel)]="form.carMin" /></label>
+        <label>Car max (min) <input type="number" min="0" max="1440" name="carMax" [(ngModel)]="form.carMax" /></label>
         <label class="wide">Car note <input name="carNote" [(ngModel)]="form.carNote" /></label>
 
-        <label>Transit min (min) <input type="number" min="0" name="transitMin" [(ngModel)]="form.transitMin" /></label>
-        <label>Transit max (min) <input type="number" min="0" name="transitMax" [(ngModel)]="form.transitMax" /></label>
+        <label>Transit min (min) <input type="number" min="0" max="1440" name="transitMin" [(ngModel)]="form.transitMin" /></label>
+        <label>Transit max (min) <input type="number" min="0" max="1440" name="transitMax" [(ngModel)]="form.transitMax" /></label>
         <label class="wide">Transit note <input name="transitNote" [(ngModel)]="form.transitNote" /></label>
 
         <label class="wide">Notes <textarea rows="4" name="notes" [(ngModel)]="form.notes"></textarea></label>
       </div>
+
+      <!-- Shown here too: the page's own error line is hidden behind this window. -->
+      @if (error()) {
+        <div class="error dialog-error" role="alert">{{ error() }}</div>
+      }
 
       @if (conflict()) {
         <div class="conflict" role="alert">

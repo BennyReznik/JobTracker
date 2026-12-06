@@ -117,6 +117,8 @@ button.nudge::after {
   cursor: pointer; text-decoration: underline;
 }
 
+.dialog-error { margin: 14px 0 0; }
+
 /* Edit window: the job was changed elsewhere (usually by the AI app) after the window was opened. */
 .conflict {
   margin-top: 14px; padding: 10px 12px; border-radius: 10px;

@@ -54,6 +54,29 @@ public class JobRulesTests
     }
 
     [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(30, 50, null)]
+    [InlineData(40, 40, null)]
+    [InlineData(null, 1440, null)]
+    [InlineData(0, null, null)]
+    [InlineData(-5, 20, "carMin")]
+    [InlineData(10, 1441, "carMax")]
+    [InlineData(45, 20, "carMax")]  // max below min
+    public void Commute_minutes_must_make_sense(int? min, int? max, string? badField)
+    {
+        var errors = JobRules.Validate(Input("Acme", "Engineer") with { CarMin = min, CarMax = max });
+        if (badField is null) Assert.Null(errors);
+        else Assert.Equal([badField], errors!.Keys);
+    }
+
+    [Fact]
+    public void All_problems_are_reported_together()
+    {
+        var errors = JobRules.Validate(Input(" ", "") with { TransitMin = 90, TransitMax = 60 })!;
+        Assert.Equal("Company or role is required. Transit max (60 min) is less than transit min (90 min).", JobRules.Describe(errors));
+    }
+
+    [Theory]
     [InlineData(null, false)]                                // no If-Match: always saves
     [InlineData("*", false)]
     [InlineData("\"2026-12-06T10:00:00.1234567Z\"", false)]  // the version the page opened

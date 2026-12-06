@@ -3,10 +3,32 @@ namespace JobTracker.Api.Models;
 /// <summary>How a JobInput is checked and copied onto a Job (used by the API and the AI connector).</summary>
 public static class JobRules
 {
-    public static Dictionary<string, string[]>? Validate(JobInput i) =>
-        string.IsNullOrWhiteSpace(i.Company) && string.IsNullOrWhiteSpace(i.Role)
-            ? new() { ["company"] = ["Company or role is required."] }
-            : null;
+    /// <summary>Longest commute accepted, in minutes (a whole day).</summary>
+    public const int MaxCommuteMinutes = 24 * 60;
+
+    /// <summary>The problems with the input by field, or null if it can be saved.</summary>
+    public static Dictionary<string, string[]>? Validate(JobInput i)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(i.Company) && string.IsNullOrWhiteSpace(i.Role))
+            errors["company"] = ["Company or role is required."];
+        CheckCommute(errors, "car", "Car", i.CarMin, i.CarMax);
+        CheckCommute(errors, "transit", "Transit", i.TransitMin, i.TransitMax);
+        return errors.Count > 0 ? errors : null;
+    }
+
+    /// <summary>All the problems as one readable sentence, for the AI app.</summary>
+    public static string Describe(Dictionary<string, string[]> errors) =>
+        string.Join(" ", errors.Values.SelectMany(m => m));
+
+    private static void CheckCommute(Dictionary<string, string[]> errors, string key, string label, int? min, int? max)
+    {
+        foreach (var (field, value) in new[] { ($"{key}Min", min), ($"{key}Max", max) })
+            if (value is < 0 or > MaxCommuteMinutes)
+                errors[field] = [$"{label} minutes must be between 0 and {MaxCommuteMinutes}."];
+        if (min is { } lo && max is { } hi && lo > hi && !errors.ContainsKey($"{key}Min") && !errors.ContainsKey($"{key}Max"))
+            errors[$"{key}Max"] = [$"{label} max ({hi} min) is less than {label.ToLowerInvariant()} min ({lo} min)."];
+    }
 
     public static void Apply(Job job, JobInput i)
     {
