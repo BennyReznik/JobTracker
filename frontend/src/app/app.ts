@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConnectAi } from './connect-ai';
@@ -46,6 +47,8 @@ export class App implements OnInit {
   // Edit dialog state
   readonly editing = signal<Job | null>(null);
   readonly dialogOpen = signal(false);
+  /** The job as saved elsewhere (usually by the AI app) after this window was opened; set when Save was refused. */
+  readonly conflict = signal<Job | null>(null);
   form: JobInput = emptyJob();
 
   readonly counts = computed(() => {
@@ -213,12 +216,14 @@ export class App implements OnInit {
   // ---- dialog ----
 
   openNew(): void {
+    this.conflict.set(null);
     this.editing.set(null);
     this.form = emptyJob();
     this.dialogOpen.set(true);
   }
 
   openEdit(job: Job): void {
+    this.conflict.set(null);
     this.editing.set(job);
     const { id: _id, updatedUtc: _u, ...input } = job;
     this.form = { ...input };
@@ -226,6 +231,7 @@ export class App implements OnInit {
   }
 
   closeDialog(): void {
+    this.conflict.set(null);
     this.dialogOpen.set(false);
   }
 
@@ -235,17 +241,44 @@ export class App implements OnInit {
     try {
       const current = this.editing();
       if (current) {
-        const saved = await this.api.update(current.id, payload);
-        this.jobs.update((list) => list.map((j) => (j.id === saved.id ? saved : j)));
+        // Send the version this window opened, so changes made meanwhile (e.g. by the AI app) aren't overwritten.
+        const saved = await this.api.update(current.id, payload, current.updatedUtc);
+        this.replaceInList(saved);
       } else {
         const saved = await this.api.create(payload);
         this.jobs.update((list) => [saved, ...list]);
       }
       this.error.set(null);
+      this.conflict.set(null);
       this.dialogOpen.set(false);
-    } catch {
+    } catch (e) {
+      if (e instanceof HttpErrorResponse && e.status === 409 && e.error?.id) {
+        // Keep the window and the user's edits; show the newer version in the list and let them choose.
+        this.conflict.set(e.error as Job);
+        this.replaceInList(e.error as Job);
+        return;
+      }
       this.error.set('Saving failed. Check the fields and try again.');
     }
+  }
+
+  /** Throws away the edits in the window and shows the job as it is now. */
+  loadLatest(): void {
+    const latest = this.conflict();
+    if (latest) this.openEdit(latest);
+  }
+
+  /** Saves the edits in the window over the newer version. */
+  async saveMineAnyway(): Promise<void> {
+    const latest = this.conflict();
+    if (!latest) return;
+    this.editing.set(latest);
+    this.conflict.set(null);
+    await this.save();
+  }
+
+  private replaceInList(job: Job): void {
+    this.jobs.update((list) => list.map((j) => (j.id === job.id ? job : j)));
   }
 
   async remove(): Promise<void> {

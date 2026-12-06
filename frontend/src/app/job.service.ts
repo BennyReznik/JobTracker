@@ -15,8 +15,13 @@ export class JobService {
     return firstValueFrom(this.http.post<Job>('/api/jobs', job));
   }
 
-  update(id: string, job: JobInput): Promise<Job> {
-    return firstValueFrom(this.http.put<Job>(`/api/jobs/${id}`, job));
+  /**
+   * Saves a job. With `openedVersion` (the job's updatedUtc when the form was opened), the server refuses
+   * with 409 and the current job if it changed since, for example because the AI app updated it.
+   */
+  update(id: string, job: JobInput, openedVersion?: string): Promise<Job> {
+    const headers = openedVersion ? { 'If-Match': `"${openedVersion}"` } : undefined;
+    return firstValueFrom(this.http.put<Job>(`/api/jobs/${id}`, job, { headers }));
   }
 
   remove(id: string): Promise<void> {

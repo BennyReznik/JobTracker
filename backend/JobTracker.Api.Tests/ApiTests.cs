@@ -84,6 +84,40 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Saving_an_old_copy_does_not_overwrite_what_the_AI_app_changed()
+    {
+        var created = (await (await _http.PostAsJsonAsync("/api/jobs", NewJob())).Content.ReadFromJsonAsync<JsonObject>())!;
+        var id = (string)created["id"]!;
+        var opened = (string)created["updatedUtc"]!; // the version the Edit window opened
+
+        // Meanwhile the AI app updates the job.
+        var (_, aiError) = await CallTool("update_job", new { id, status = "interviewing" });
+        Assert.False(aiError);
+
+        Task<HttpResponseMessage> Save(string? version, string status)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, $"/api/jobs/{id}") { Content = JsonContent.Create(NewJob(status: status)) };
+            if (version is not null) request.Headers.TryAddWithoutValidation("If-Match", $"\"{version}\"");
+            return _http.SendAsync(request);
+        }
+
+        // Saving the old copy is refused, and the reply carries the AI app's version.
+        var stale = await Save(opened, "skipped");
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        var latest = (await stale.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("interviewing", (string?)latest["status"]);
+        Assert.Equal("interviewing", (string?)(await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!["status"]);
+
+        // Saving with the latest version goes through ("Save mine anyway").
+        var fresh = await Save((string)latest["updatedUtc"]!, "skipped");
+        Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+        Assert.Equal("skipped", (string?)(await fresh.Content.ReadFromJsonAsync<JsonObject>())!["status"]);
+
+        // Without a version (older pages, scripts), saves go through as before.
+        Assert.Equal(HttpStatusCode.OK, (await Save(null, "rejected")).StatusCode);
+    }
+
+    [Fact]
     public async Task The_list_shows_the_most_recently_changed_job_first()
     {
         await _http.PostAsJsonAsync("/api/jobs", NewJob("First"));

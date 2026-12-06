@@ -28,5 +28,19 @@ public static class JobRules
         job.UpdatedUtc = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// True when the caller edited an older version of the job: the If-Match value (the job's updatedUtc
+    /// when it was opened) no longer matches. Without If-Match, or with "*", the save always goes through.
+    /// </summary>
+    public static bool IsStale(IEnumerable<string?> ifMatch, Job job)
+    {
+        var tags = ifMatch.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!.Trim()).ToList();
+        if (tags.Count == 0 || tags.Contains("*")) return false;
+        return !tags.Any(t =>
+            DateTime.TryParse(t.Trim('"'), System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind, out var opened)
+            && opened.Ticks == job.UpdatedUtc.Ticks);
+    }
+
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

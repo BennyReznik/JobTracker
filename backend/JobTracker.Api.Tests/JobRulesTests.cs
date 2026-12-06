@@ -52,4 +52,19 @@ public class JobRulesTests
         Assert.Equal(20, job.CarMax);
         Assert.True(job.UpdatedUtc > DateTime.UtcNow.AddMinutes(-1));
     }
+
+    [Theory]
+    [InlineData(null, false)]                                // no If-Match: always saves
+    [InlineData("*", false)]
+    [InlineData("\"2026-12-06T10:00:00.1234567Z\"", false)]  // the version the page opened
+    [InlineData("2026-12-06T10:00:00.1234567Z", false)]      // without quotes
+    [InlineData("\"2026-12-06T10:00:00.1234567\"", false)]   // as read back from the database (no Z)
+    [InlineData("\"2026-12-06T10:00:00.1234560Z\"", true)]   // changed since
+    [InlineData("\"not a date\"", true)]
+    public void A_save_is_stale_when_the_job_changed_after_it_was_opened(string? ifMatch, bool stale)
+    {
+        var job = new Job { UpdatedUtc = new DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc).AddTicks(1234567) };
+        string?[] header = ifMatch is null ? [] : [ifMatch];
+        Assert.Equal(stale, JobRules.IsStale(header, job));
+    }
 }
