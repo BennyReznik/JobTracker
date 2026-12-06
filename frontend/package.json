@@ -5,7 +5,8 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build"
+    "build": "ng build",
+    "test": "ng test --watch=false"
   },
   "dependencies": {
     "@angular/common": "^22.0.0",
@@ -20,6 +21,8 @@
     "@angular/build": "^22.0.0",
     "@angular/cli": "^22.0.0",
     "@angular/compiler-cli": "^22.0.0",
-    "typescript": "~6.0.0"
+    "jsdom": "^31.0.1",
+    "typescript": "~6.0.0",
+    "vitest": "^5.1.2"
   }
 }

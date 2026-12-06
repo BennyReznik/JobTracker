@@ -20,4 +20,9 @@
     <PackageReference Include="PdfPig" Version="0.1.9" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The tests use internal helpers such as AiToolSetup.MergeJson. -->
+    <InternalsVisibleTo Include="JobTracker.Api.Tests" />
+  </ItemGroup>
+
 </Project>
