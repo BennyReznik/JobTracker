@@ -103,6 +103,8 @@ docker compose up --build -d
 Open http://localhost:5100. The database is `data/jobs.db` in this folder. Docker mounts that folder into the container, so deleting containers or images doesn't touch your data.
 To stop it, run `docker compose down`. Your data is kept.
 
+The container's clock is UTC unless you set your time zone. Otherwise, your AI app may get the wrong "today" near midnight. Create a file named `.env` next to `docker-compose.yml` containing one line, for example `TZ=Europe/London`, and run `docker compose up -d` again.
+
 ## Build the downloads yourself
 
 - **Releases on GitHub:** push a version tag (`git tag v1.0.0`, then `git push origin v1.0.0`). The workflow in `.github/workflows/release.yml` builds Windows, Mac and Linux packages and attaches them to a GitHub Release.
