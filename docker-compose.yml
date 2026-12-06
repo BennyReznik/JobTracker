@@ -2,6 +2,10 @@ services:
   app:
     build: .
     restart: unless-stopped
+    environment:
+      # Your time zone, so "today" (for the AI app and dates you add) is your local date, not UTC.
+      # Set it in a .env file next to this one, e.g. TZ=Europe/London.
+      TZ: ${TZ:-UTC}
     volumes:
       # The SQLite database is a normal file in ./data next to this file,
       # so Docker cleanup can't delete it.
