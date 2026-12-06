@@ -240,6 +240,24 @@ describe('App', () => {
       expect(app.dialogOpen()).toBe(true);
     });
 
+    it("shows the server's reason when a field is wrong", async () => {
+      const app = await start();
+      api.create.mockRejectedValueOnce(
+        new HttpErrorResponse({
+          status: 400,
+          error: { errors: { carMax: ['Car max (20 min) is less than car min (45 min).'] } },
+        }),
+      );
+      app.openNew();
+      app.form.company = 'Acme';
+      await app.save();
+      expect(app.error()).toBe('Car max (20 min) is less than car min (45 min).');
+      expect(app.dialogOpen()).toBe(true);
+
+      app.openNew();
+      expect(app.error()).toBeNull();
+    });
+
     it('replaces the edited job in the list', async () => {
       const app = await start([job({ company: 'Acme', status: 'applied' })]);
       app.openEdit(app.jobs()[0]);

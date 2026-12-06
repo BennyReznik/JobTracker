@@ -110,7 +110,7 @@ public class JobMcpTools
         var fields = Fields(company, role, status, applied, nextStep, nextDate, url, notes, location,
             carMin, carMax, carNote, transitMin, transitMax, transitNote, notesAppend: null);
         var input = Merge(null, fields, out _);
-        if (JobRules.Validate(input) is not null) throw new McpException("Give a company or a role.");
+        if (JobRules.Validate(input) is { } errors) throw new McpException(JobRules.Describe(errors));
 
         var job = new Job();
         JobRules.Apply(job, input);
@@ -148,7 +148,7 @@ public class JobMcpTools
             carMin, carMax, carNote, transitMin, transitMax, transitNote, notesAppend);
         var input = Merge(job, fields, out var changed);
         if (changed.Length == 0) return "Nothing changed.";
-        if (JobRules.Validate(input) is not null) throw new McpException("A job needs a company or a role.");
+        if (JobRules.Validate(input) is { } errors) throw new McpException(JobRules.Describe(errors));
 
         JobRules.Apply(job, input);
         await db.SaveChangesAsync(ct);

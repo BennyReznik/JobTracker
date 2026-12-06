@@ -129,4 +129,13 @@ public class AiToolSetupTests : IDisposable
         Assert.False(result.Ok);
         Assert.Contains("claude-desktop", result.Message);
     }
+
+    [Theory]
+    [InlineData(@"C:\Users\Dana\JobTracker\JobTracker.exe", @"'C:\Users\Dana\JobTracker\JobTracker.exe'")]
+    [InlineData("mcp", "'mcp'")]
+    // An apostrophe would end a TOML literal string, so it becomes a basic string with escaped backslashes.
+    [InlineData(@"C:\Users\O'Brien\JobTracker.exe", @"""C:\\Users\\O'Brien\\JobTracker.exe""")]
+    [InlineData("/home/o'brien/say \"hi\"", @"""/home/o'brien/say \""hi\""""")]
+    public void Codex_paths_are_valid_TOML_strings(string value, string expected) =>
+        Assert.Equal(expected, AiToolSetup.TomlString(value));
 }

@@ -137,6 +137,19 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Commute_minutes_are_checked_for_the_page_and_the_AI_app()
+    {
+        var response = await _http.PostAsJsonAsync("/api/jobs", new { company = "Acme", status = "applied", carMin = 45, carMax = 20 });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Car max (20 min) is less than car min (45 min).", await response.Content.ReadAsStringAsync());
+
+        var (message, isError) = await CallTool("add_job", new { company = "Acme", role = "Engineer", transitMin = -10 });
+        Assert.True(isError);
+        Assert.Contains("Transit minutes must be between 0 and 1440.", message);
+        Assert.Empty((await _http.GetFromJsonAsync<JsonArray>("/api/jobs"))!);
+    }
+
+    [Fact]
     public async Task Unknown_jobs_are_not_found()
     {
         var id = Guid.NewGuid();

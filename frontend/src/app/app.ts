@@ -216,6 +216,7 @@ export class App implements OnInit {
   // ---- dialog ----
 
   openNew(): void {
+    this.error.set(null);
     this.conflict.set(null);
     this.editing.set(null);
     this.form = emptyJob();
@@ -223,6 +224,7 @@ export class App implements OnInit {
   }
 
   openEdit(job: Job): void {
+    this.error.set(null);
     this.conflict.set(null);
     this.editing.set(job);
     const { id: _id, updatedUtc: _u, ...input } = job;
@@ -258,7 +260,7 @@ export class App implements OnInit {
         this.replaceInList(e.error as Job);
         return;
       }
-      this.error.set('Saving failed. Check the fields and try again.');
+      this.error.set(App.validationMessage(e) ?? 'Saving failed. Check the fields and try again.');
     }
   }
 
@@ -275,6 +277,14 @@ export class App implements OnInit {
     this.editing.set(latest);
     this.conflict.set(null);
     await this.save();
+  }
+
+  /** The server's reasons from a 400 validation reply, e.g. "Car max (20 min) is less than car min (45 min)." */
+  private static validationMessage(e: unknown): string | null {
+    if (!(e instanceof HttpErrorResponse) || e.status !== 400) return null;
+    const errors = e.error?.errors as Record<string, string[]> | undefined;
+    const messages = errors ? Object.values(errors).flat() : [];
+    return messages.length ? messages.join(' ') : null;
   }
 
   private replaceInList(job: Job): void {

@@ -100,7 +100,7 @@ public static class AiToolSetup
         var (command, args) = StdioCommand(exe);
         var header = $"[mcp_servers.{ServerName}]";
         var existing = File.Exists(path) ? File.ReadAllText(path) : "";
-        var block = $"{header}\ncommand = '{command}'\nargs = [{string.Join(", ", args.Select(a => $"'{a}'"))}]\n";
+        var block = $"{header}\ncommand = {TomlString(command)}\nargs = [{string.Join(", ", args.Select(TomlString))}]\n";
         if (existing.Contains(block))
             return new(true, $"{path} is already set up.");
         if (existing.Contains(header))
@@ -114,6 +114,31 @@ public static class AiToolSetup
     }
 
     // ---- helpers ---------------------------------------------------------------
+
+    /// <summary>
+    /// A TOML string for a path or argument. Uses a literal string ('C:\path', no escaping needed for
+    /// Windows backslashes) unless the text contains an apostrophe or a line break, e.g. C:\Users\O'Brien:
+    /// then a basic string with \ and " escaped.
+    /// </summary>
+    internal static string TomlString(string value)
+    {
+        if (!value.Contains('\'') && !value.Any(char.IsControl)) return $"'{value}'";
+        var sb = new System.Text.StringBuilder("\"");
+        foreach (var c in value)
+        {
+            sb.Append(c switch
+            {
+                '\\' => @"\\",
+                '"' => "\\\"",
+                '\n' => @"\n",
+                '\r' => @"\r",
+                '\t' => @"\t",
+                _ when char.IsControl(c) => $"\\u{(int)c:X4}",
+                _ => c.ToString(),
+            });
+        }
+        return sb.Append('"').ToString();
+    }
 
     /// <summary>Adds or replaces mcpServers.job-tracker (or servers.job-tracker) in a JSON settings file.</summary>
     internal static Result MergeJson(string path, string section, JsonObject entry)
