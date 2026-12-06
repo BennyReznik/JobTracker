@@ -93,13 +93,11 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
-// Create the tables on first start. (For a schema that will keep evolving,
-// switch to EF Core migrations: `dotnet ef migrations add Initial`.)
+// Create the database on first start, or upgrade it to this version (see Data/DatabaseSetup.cs).
 try
 {
     using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.EnsureCreatedAsync();
+    await DatabaseSetup.MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
 }
 catch (Exception ex)
 {
@@ -359,7 +357,7 @@ static async Task<int> RunMcpStdio(string[] args)
     try
     {
         using (var scope = host.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync();
+            await DatabaseSetup.MigrateAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
         log.LogInformation("Job Tracker {Version} AI connector (mcp command) started, data folder {DataDirectory}", AppInfo.Version, dataDir);
         // An AI app started the connector, so it's set up: the page stops pointing to "Connect your AI".
         new AiConnection(dataDir).MarkUsed();
