@@ -2,6 +2,7 @@
 #
 #   docker compose up --build -d                 -> run it (see docker-compose.yml)
 #   ./build-release.ps1                          -> download builds (uses the "release" target)
+#   docker build --target test .                 -> run all the tests
 
 # ---- Angular app -------------------------------------------------------------
 FROM node:24-alpine AS web
@@ -40,6 +41,22 @@ RUN dotnet publish -c Release -r ${RID} --self-contained true \
 
 FROM scratch AS release
 COPY --from=publish-release /out/ /
+
+# ---- Tests: docker build --target test . -----------------------------------------
+# Runs the web page tests (Vitest), then the API tests (xUnit). The build fails if any test fails.
+FROM node:24-alpine AS test-web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm test
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS test
+WORKDIR /src
+COPY backend/ ./
+RUN dotnet test JobTracker.Api.Tests --nologo
+# Make this stage depend on the web tests too.
+COPY --from=test-web /web/package.json /tmp/web-tests-passed
 
 # Keep the Docker image the default target.
 FROM runtime

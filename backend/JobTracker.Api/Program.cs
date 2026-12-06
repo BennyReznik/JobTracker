@@ -454,3 +454,6 @@ static int RunSetup(string[] args, string defaultUrl)
 record ProfileDto(string? Profile);
 record ResumeTextDto(string? FileName, string? Text);
 record AiStatusDto(bool Connected, DateTime? SinceUtc);
+
+// Lets the tests start the app (WebApplicationFactory<Program>).
+public partial class Program;
