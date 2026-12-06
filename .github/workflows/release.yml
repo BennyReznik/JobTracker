@@ -13,7 +13,12 @@ permissions:
   contents: write
 
 jobs:
+  # The same tests as on every push. Nothing is built or published unless they pass.
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: tests
     strategy:
       # One platform failing (or a Mac runner never starting) doesn't stop the others.
       fail-fast: false
@@ -72,9 +77,9 @@ jobs:
           path: release/*
 
   release:
-    needs: build
-    # Publish whatever was built. Re-running a failed platform later adds its file to the same release.
-    if: always() && startsWith(github.ref, 'refs/tags/')
+    needs: [tests, build]
+    # Publish whatever was built (only after the tests passed). Re-running a failed platform later adds its file to the same release.
+    if: always() && needs.tests.result == 'success' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
