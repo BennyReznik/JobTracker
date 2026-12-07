@@ -1,5 +1,5 @@
 using System.Text.Json;
-using JobTracker.Api.Ai;
+using JobTracker.Api.Connector;
 using JobTracker.Api.Models;
 
 namespace JobTracker.Api.Tests;

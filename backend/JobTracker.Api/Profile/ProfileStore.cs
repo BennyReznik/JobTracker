@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Profile;
 
 /// <summary>
 /// "About you": free text such as where the user lives and what they look for. AI apps read it

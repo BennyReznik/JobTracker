@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Chat;
 
 /// <summary>
 /// The chat window inside Job Tracker. Each message runs the AI command-line tool the user picked

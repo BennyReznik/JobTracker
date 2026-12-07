@@ -1,8 +1,7 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 
-namespace JobTracker.Api.Logging;
+namespace JobTracker.Api.Hosting;
 
 /// <summary>
 /// Writes warnings and errors (and the app's own start/stop lines) to
@@ -115,13 +114,4 @@ public sealed class FileLoggerProvider : ILoggerProvider
             provider.Write(category, level, formatter(state, exception), exception);
         }
     }
-}
-
-public static class AppInfo
-{
-    /// <summary>The program's version, e.g. "1.1.0".</summary>
-    public static string Version { get; } =
-        (typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
-         ?? typeof(AppInfo).Assembly.GetName().Version?.ToString() ?? "?")
-        .Split('+')[0];
 }

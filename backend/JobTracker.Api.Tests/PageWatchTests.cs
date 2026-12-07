@@ -1,3 +1,4 @@
+using JobTracker.Api.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace JobTracker.Api.Tests;

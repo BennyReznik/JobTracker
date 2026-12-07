@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -13,6 +14,13 @@ namespace JobTracker.Api.Data;
 /// </summary>
 public static class DatabaseSetup
 {
+    /// <summary>SQLite: the whole database is one file, jobs.db in the data folder.</summary>
+    public static IServiceCollection AddJobTrackerDatabase(this IServiceCollection services, string dataDir)
+    {
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = Path.Combine(dataDir, "jobs.db") }.ToString();
+        return services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+    }
+
     /// <summary>The migration matching the tables that versions 1.0 to 1.3 created without migrations.</summary>
     internal const string Baseline = "20261206154056_Initial";
 

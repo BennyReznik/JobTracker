@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Connector;
 
 /// <summary>
 /// Adds the Job Tracker connector to the settings of an AI app the user already has

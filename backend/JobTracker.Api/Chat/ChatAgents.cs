@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Chat;
 
 /// <summary>
 /// An AI command-line tool the chat can run in the background, on the plan the user already has.
