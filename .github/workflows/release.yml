@@ -29,6 +29,7 @@ jobs:
           - { os: macos-latest, rid: osx-arm64 }
           - { os: macos-latest, rid: osx-x64 }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90 # the Windows build waits for the signing request to be approved
     defaults:
       run:
         shell: bash
@@ -60,6 +61,39 @@ jobs:
             -p:PublishSingleFile=true -p:DebugType=none \
             -o "out/JobTracker-${{ matrix.rid }}"
 
+      # Windows: SignPath signs JobTracker.exe (see .signpath/), once the repository has the
+      # SIGNPATH_ORGANIZATION_ID variable and the SIGNPATH_API_TOKEN secret. Until then the zip isn't signed.
+      # The request waits for an approver to approve it on SignPath.
+      - name: Upload for signing (Windows)
+        id: unsigned
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ matrix.rid }}
+          path: out/JobTracker-${{ matrix.rid }}
+      - name: Sign (Windows)
+        if: steps.unsigned.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'JobTracker' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+      - name: Use the signed files (Windows)
+        if: steps.unsigned.outcome == 'success'
+        shell: pwsh
+        run: |
+          $dir = "out/JobTracker-${{ matrix.rid }}"
+          Remove-Item -Recurse $dir
+          Move-Item signed $dir
+          $sig = Get-AuthenticodeSignature "$dir/JobTracker.exe"
+          if ($sig.Status -ne 'Valid') { throw "JobTracker.exe isn't signed: $($sig.Status)" }
+          "Signed by: $($sig.SignerCertificate.Subject)"
+
       - name: Package
         run: |
           mkdir -p release
@@ -85,6 +119,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release
+          pattern: JobTracker-* # not the unsigned files uploaded for signing
           merge-multiple: true
 
       - uses: softprops/action-gh-release@v2
@@ -92,3 +127,4 @@ jobs:
           files: release/*
           fail_on_unmatched_files: true
           generate_release_notes: true
+          body: "[Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy)"
