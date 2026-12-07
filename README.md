@@ -20,8 +20,8 @@ commute times, connecting your AI app, and asking it "Should I apply?" with your
 
 You don't need .NET, Node or Docker; everything is inside the download.
 
-**First run warnings.** Your computer may warn you about a program downloaded from the internet:
-- **Windows:** if SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**. (The Windows program is being set up for code signing, see [Code signing policy](#code-signing-policy); the warning fades once it is signed.)
+**First run warnings.** The program is not signed, so your computer may warn you:
+- **Windows:** if SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
 - **macOS:** if it says the app "can't be opened", right-click (or Control-click) `JobTracker`, choose **Open**, then **Open** again. Or run this once in Terminal, in the unzipped folder: `xattr -dr com.apple.quarantine .`
 - **Linux:** if it won't start, run `chmod +x JobTracker` in the folder first.
 
@@ -121,7 +121,7 @@ The container's clock is UTC unless you set your time zone. Otherwise, your AI a
 ## Build the downloads yourself
 
 - **Releases on GitHub:** push a version tag (`git tag v1.0.0`, then `git push origin v1.0.0`). The workflow in `.github/workflows/release.yml` builds Windows, Mac and Linux packages and attaches them to a GitHub Release.
-  The Windows program is signed through SignPath once it is set up: the release then waits until an approver approves the signing request on SignPath. Until the repository has the `SIGNPATH_ORGANIZATION_ID` variable, it isn't signed. Setting it up: [.signpath/README.md](.signpath/README.md).
+  The Windows program isn't signed. The workflow can sign it through SignPath, but that is off until the repository has the `SIGNPATH_ORGANIZATION_ID` variable: [.signpath/README.md](.signpath/README.md).
 - **Locally:** with only Docker installed, run `./build-release.ps1` (PowerShell). It writes `release/JobTracker-win-x64.zip` and `release/JobTracker-linux-x64.zip`. Mac packages must be built on a Mac, so use the workflow for those.
 
 ## Local development
@@ -145,19 +145,6 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 | POST | /api/ai/setup/{app} | add the connector to an AI app's settings (not in Docker) |
 | GET | /health | health check |
 | POST | /mcp | MCP connector for AI apps (Streamable HTTP) |
-
-## Code signing policy
-
-The Windows download is being set up for free code signing (waiting for approval from SignPath Foundation).
-Once approved: Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
-
-- Committers and reviewers: [the repository's contributors](https://github.com/BennyReznik/JobTracker/graphs/contributors).
-  It's a one-person project: every change is made and reviewed by the maintainer.
-- Approvers: the repository's owner, [BennyReznik](https://github.com/BennyReznik).
-
-Only programs built by GitHub Actions from this repository's source are signed, and each release is approved by
-hand before it's signed.
 
 ## License
 

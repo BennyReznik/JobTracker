@@ -8,8 +8,9 @@ more people download signed releases.
 
 1. Turn on two-factor sign-in on GitHub. SignPath requires it for everyone in the project, on GitHub and on
    SignPath.
-2. Apply at <https://signpath.org/apply>. The repository already has what they check: the MIT license, releases
-   built by GitHub Actions, and the "Code signing policy" section in the main README.
+2. Apply at <https://signpath.org/apply>. They check for an open-source license (MIT, in LICENSE), releases built by
+   GitHub Actions, and a "Code signing policy" section in the main README: add one first, saying who commits,
+   reviews and approves, and that only GitHub Actions builds are signed.
 3. When they approve it, on SignPath:
    - Name the project `JobTracker` and the signing policy `release-signing`. Other names work too; then
      set the `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_POLICY_SLUG` variables below.
