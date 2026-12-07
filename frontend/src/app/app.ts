@@ -11,7 +11,7 @@ import { JobService } from './job.service';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
-const CONNECT_HINT_KEY = 'jobTracker.connectHint';
+const CHAT_HINT_KEY = 'jobTracker.chatHint';
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -177,24 +177,29 @@ export class App implements OnInit {
   /** The chat panel, where the user's own AI answers inside the page. */
   readonly chatOpen = signal(false);
 
-  /** False until an AI app has used the connector; starts true so the hint doesn't flash on load. */
+  /**
+   * False until an AI has used the tracker's connector (the chat does too); starts true so the hint doesn't
+   * flash on load.
+   */
   readonly aiConnected = signal(true);
-  /** "Not now" on the hint: hide the bubble, but keep the dot on the button until an AI app connects. */
-  readonly connectHintDismissed = signal(localStorage.getItem(CONNECT_HINT_KEY) === 'dismissed');
-  readonly showConnectHint = computed(
+  /** "Not now" on the hint: hide the bubble, but keep the dot on the Chat button until the AI is used. */
+  readonly chatHintDismissed = signal(localStorage.getItem(CHAT_HINT_KEY) === 'dismissed');
+  /** First-time hint pointing at the Chat button. */
+  readonly showChatHint = computed(
     () =>
-      !this.loading() && !this.aiConnected() && !this.connectHintDismissed() &&
+      !this.loading() && !this.aiConnected() && !this.chatHintDismissed() &&
       // Not over an open window.
       !this.connectOpen() && !this.profileOpen() && !this.dialogOpen() && !this.chatOpen(),
   );
 
+  /** The fallback for people whose AI isn't supported by the chat: connect their own AI app instead. */
   openConnect(): void {
     this.connectOpen.set(true);
   }
 
-  dismissConnectHint(): void {
-    this.connectHintDismissed.set(true);
-    localStorage.setItem(CONNECT_HINT_KEY, 'dismissed');
+  dismissChatHint(): void {
+    this.chatHintDismissed.set(true);
+    localStorage.setItem(CHAT_HINT_KEY, 'dismissed');
   }
 
   private async checkAiStatus(): Promise<void> {

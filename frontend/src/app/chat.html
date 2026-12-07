@@ -16,7 +16,7 @@
           @if (s.inContainer) {
             <p>
               Job Tracker is running in Docker, where Claude Code isn't installed. Use the downloaded Job Tracker
-              program for the chat, or keep using your AI app through "Connect your AI".
+              program for the chat, or connect your own AI app (below).
             </p>
           } @else {
             <p>It uses your Claude plan, with no API key. Set it up once:</p>
@@ -26,6 +26,10 @@
               <li>Close this chat and open it again.</li>
             </ol>
           }
+          <p class="other">
+            Use Copilot, Cursor, Claude Desktop or another AI app instead?
+            <button type="button" class="link" (click)="useOtherApp.emit()">Connect another AI app</button>
+          </p>
         </div>
       } @else if (!messages().length) {
         <div class="welcome">
@@ -37,6 +41,10 @@
           @for (e of examples; track e) {
             <button class="example" (click)="useExample(e)">{{ e }}</button>
           }
+          <p class="dim other">
+            Prefer your own AI app?
+            <button type="button" class="link" (click)="useOtherApp.emit()">Connect another AI app</button>
+          </p>
         </div>
       }
     }
