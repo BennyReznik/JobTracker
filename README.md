@@ -16,7 +16,7 @@ commute times, connecting your AI app, and asking it "Should I apply?" with your
    - Linux: `JobTracker-linux-x64.tar.gz`
 2. Unzip it into any folder (for example Documents).
 3. Run `JobTracker` (`JobTracker.exe` on Windows). A window opens, and the tracker opens in your browser at http://localhost:5100.
-4. To stop it, close that window (or press Ctrl+C in it).
+4. It stops by itself about 10 seconds after you close Job Tracker in the browser (a reload is fine). You can also close that window or press Ctrl+C in it. To keep it running with no page open, start it with `--StopWhenClosed=false`.
 
 You don't need .NET, Node or Docker; everything is inside the download.
 

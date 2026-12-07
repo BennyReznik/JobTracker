@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using JobTracker.Api;
 using JobTracker.Api.Ai;
 using JobTracker.Api.Data;
 using JobTracker.Api.Logging;
@@ -61,6 +62,14 @@ var standalone =
     !builder.Environment.IsDevelopment() &&
     Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true" &&
     builder.Configuration.GetValue("OpenBrowser", true);
+
+// The downloaded program stops when its browser page is closed (StopWhenClosed=false keeps it running;
+// Docker and development keep running unless StopWhenClosed=true).
+builder.Services.AddSingleton(sp => new PageWatch(
+    builder.Configuration.GetValue("StopWhenClosed", standalone),
+    TimeSpan.FromSeconds(builder.Configuration.GetValue("StopWhenClosedAfterSeconds", 10.0)),
+    () => sp.GetRequiredService<IHostApplicationLifetime>().StopApplication(),
+    sp.GetRequiredService<ILogger<PageWatch>>()));
 
 // Enums travel as camelCase strings: "applied", "interviewing", ...
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -315,6 +324,30 @@ api.MapPost("/chat", async (ChatRequestDto input, HttpContext ctx, ChatRunner ch
     await chat.RunAsync(agent, input.Message.Trim(), input.SessionId, ConnectorUrl(server), Emit, ctx.RequestAborted);
 });
 
+// ---- Each open page holds this connection, so the program knows when the user has closed it (see PageWatch.cs) ----
+
+api.MapGet("/presence", async (HttpContext ctx, PageWatch watch, IHostApplicationLifetime lifetime) =>
+{
+    ctx.Response.ContentType = "text/event-stream";
+    ctx.Response.Headers.CacheControl = "no-cache";
+    using var page = watch.PageOpened();
+    // Ends when the page closes, or when the app stops (so this connection doesn't hold up stopping).
+    using var done = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, lifetime.ApplicationStopping);
+    try
+    {
+        await ctx.Response.WriteAsync($"data: {{\"stopsWhenClosed\":{(watch.Enabled ? "true" : "false")}}}\n\n", done.Token);
+        await ctx.Response.Body.FlushAsync(done.Token);
+        while (true)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(25), done.Token);
+            await ctx.Response.WriteAsync(": still here\n\n", done.Token);   // keeps proxies and the browser from timing out
+            await ctx.Response.Body.FlushAsync(done.Token);
+        }
+    }
+    catch (OperationCanceledException) { }
+    catch (IOException) { }
+});
+
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     var url = (app.Urls.FirstOrDefault() ?? DefaultUrl)
@@ -330,7 +363,9 @@ app.Lifetime.ApplicationStarted.Register(() =>
         if (portNote is not null) Console.WriteLine($"  {portNote}");
         Console.WriteLine($"  Job Tracker is running at {url}");
         Console.WriteLine($"  Your data is in {dataDir}");
-        Console.WriteLine("  Close this window (or press Ctrl+C) to stop it.");
+        Console.WriteLine(app.Services.GetRequiredService<PageWatch>().Enabled
+            ? "  It stops when you close it in the browser (or close this window, or press Ctrl+C)."
+            : "  Close this window (or press Ctrl+C) to stop it.");
         Console.WriteLine();
         OpenInBrowser(url);
     }

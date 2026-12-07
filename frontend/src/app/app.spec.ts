@@ -161,6 +161,30 @@ describe('App', () => {
     expect((await start()).chatOpen()).toBe(true);
   });
 
+  it('keeps a connection to the program and says when it has stopped', async () => {
+    const opened: { url: string; onopen?: () => void; onerror?: () => void }[] = [];
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        onopen?: () => void;
+        onerror?: () => void;
+        constructor(public url: string) {
+          opened.push(this);
+        }
+      },
+    );
+    try {
+      const app = await start();
+      expect(opened.map((e) => e.url)).toEqual(['/api/presence']);
+      opened[0].onerror!();
+      expect(app.stopped()).toBe(true);
+      opened[0].onopen!();   // started again: the browser reconnected
+      expect(app.stopped()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe('Start-here hint on the Chat button, once the chat is closed', () => {
     async function closedChat(connected: boolean): Promise<App> {
       const app = await start([], connected);

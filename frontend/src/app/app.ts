@@ -95,7 +95,22 @@ export class App implements OnInit {
     localStorage.setItem(SORT_KEY, s);
   }
 
+  /** The connection to the program is lost: it stopped, e.g. its window was closed. */
+  readonly stopped = signal(false);
+
+  /**
+   * Keeps a connection open while this page is open: the downloaded program stops when the last page closes.
+   * If the connection drops, the browser retries by itself, and the notice goes away when it is back.
+   */
+  private watchPresence(): void {
+    if (typeof EventSource === 'undefined') return;
+    const presence = new EventSource('/api/presence');
+    presence.onopen = () => this.stopped.set(false);
+    presence.onerror = () => this.stopped.set(true);
+  }
+
   async ngOnInit(): Promise<void> {
+    this.watchPresence();
     try {
       const [jobs, settings] = await Promise.all([this.api.list(), this.api.getSettings()]);
       this.jobs.set(jobs);
