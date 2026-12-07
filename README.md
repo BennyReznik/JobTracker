@@ -4,7 +4,7 @@ Keep track of the jobs you apply to: status, next steps, notes, and how long the
 A small C# (.NET 10) program with an Angular web page and a local SQLite database.
 Everything stays on your computer.
 
-▶️ **[Watch the video guide here](https://github.com/user-attachments/assets/402127d7-0ea9-4ff0-b58b-df6d04093808)** (2½ minutes): getting started, adding and updating jobs,
+▶️ **[Watch the video guide here](https://github.com/user-attachments/assets/394408e2-e588-407e-8303-877fc5397109)** (2½ minutes): getting started, adding and updating jobs,
 commute times, connecting your AI app, and asking it "Should I apply?" with your resume.
 
 ## Download and run (no install needed)
