@@ -23,9 +23,14 @@
         </div>
       }
     </span>
+    <button (click)="chatOpen.set(!chatOpen())" [class.active]="chatOpen()" title="Paste a job or ask your AI, right here">💬 Chat</button>
     <button class="primary" (click)="openNew()">+ Add job</button>
   </div>
 </header>
+
+@if (chatOpen()) {
+  <app-chat (close)="chatOpen.set(false)" (jobsChanged)="refresh()" />
+}
 
 @if (connectOpen()) {
   <app-connect-ai (close)="connectOpen.set(false); refresh()" />
@@ -150,15 +155,10 @@
         <div class="ai-tip">
           <span class="ai-tip-icon" aria-hidden="true">✨</span>
           <p>
-            <strong>Let your AI app fill this in.</strong>
-            @if (aiConnected()) {
-              Paste the job link or description in its chat, for example "Add this job: …". It adds the job here with the
-              commute and the key requirements. Then click ↻ Refresh to see it.
-            } @else {
-              Connect it once, then paste a job link or description in its chat and it adds the job here, with the commute
-              and the key requirements.
-              <button type="button" class="link" (click)="closeDialog(); openConnect()">Connect your AI</button>
-            }
+            <strong>Let your AI fill this in.</strong>
+            Paste the job link or description in the chat and it adds the job here, with the fit, the commute and the key
+            requirements.
+            <button type="button" class="link" (click)="closeDialog(); chatOpen.set(true)">Open the chat</button>
           </p>
         </div>
       }

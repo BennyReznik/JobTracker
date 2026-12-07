@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Chat } from './chat';
 import { ConnectAi } from './connect-ai';
 import { Profile } from './profile';
 import {
@@ -25,7 +26,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile],
+  imports: [FormsModule, ConnectAi, Profile, Chat],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -173,6 +174,8 @@ export class App implements OnInit {
 
   readonly connectOpen = signal(false);
   readonly profileOpen = signal(false);
+  /** The chat panel, where the user's own AI answers inside the page. */
+  readonly chatOpen = signal(false);
 
   /** False until an AI app has used the connector; starts true so the hint doesn't flash on load. */
   readonly aiConnected = signal(true);
@@ -182,7 +185,7 @@ export class App implements OnInit {
     () =>
       !this.loading() && !this.aiConnected() && !this.connectHintDismissed() &&
       // Not over an open window.
-      !this.connectOpen() && !this.profileOpen() && !this.dialogOpen(),
+      !this.connectOpen() && !this.profileOpen() && !this.dialogOpen() && !this.chatOpen(),
   );
 
   openConnect(): void {
