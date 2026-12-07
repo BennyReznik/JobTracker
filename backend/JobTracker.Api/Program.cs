@@ -72,7 +72,7 @@ builder.Services.AddSingleton(profileStore);
 builder.Services.AddSingleton(new ResumeStore(dataDir));
 var aiConnection = new AiConnection(dataDir);
 builder.Services.AddSingleton(aiConnection);
-builder.Services.AddSingleton(sp => new ClaudeCodeChat(dataDir, sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<ClaudeCodeChat>>()));
+builder.Services.AddSingleton(sp => new ChatRunner(dataDir, sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<ChatRunner>>()));
 
 // The connector for the user's own AI app, at /mcp (see Ai/McpConnector.cs).
 builder.Services.AddJobTrackerMcp().WithHttpTransport(o => o.Stateless = true);
@@ -289,14 +289,16 @@ api.MapDelete("/resume", (ResumeStore store) =>
     return Results.NoContent();
 });
 
-// ---- Chat window: the user's own Claude Code answers inside the page (see Ai/ClaudeCodeChat.cs) ----
+// ---- Chat window: the user's own AI tool answers inside the page (see Ai/ChatRunner.cs) ----
 
-api.MapGet("/chat/status", (ClaudeCodeChat chat) =>
-    new ChatStatusDto(chat.FindProgram() is not null, inContainer));
+// Which AI tools are installed on this computer, for the chat's agent picker.
+api.MapGet("/chat/status", (ChatRunner chat) => new ChatStatusDto(
+    chat.Agents.Select(a => new ChatAgentDto(a.Id, a.Name, a.FindProgram() is not null, a.SetupSteps)).ToArray(),
+    inContainer));
 
-api.MapPost("/chat", async (ChatRequestDto input, HttpContext ctx, ClaudeCodeChat chat, IServer server) =>
+api.MapPost("/chat", async (ChatRequestDto input, HttpContext ctx, ChatRunner chat, IServer server) =>
 {
-    if (string.IsNullOrWhiteSpace(input.Message))
+    if (string.IsNullOrWhiteSpace(input.Message) || chat.Agent(input.Agent ?? "claude") is not { } agent)
     {
         ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
         return;
@@ -310,7 +312,7 @@ api.MapPost("/chat", async (ChatRequestDto input, HttpContext ctx, ClaudeCodeCha
         await ctx.Response.WriteAsync($"data: {JsonSerializer.Serialize<object>(ev, json)}\n\n", ctx.RequestAborted);
         await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
     }
-    await chat.RunAsync(input.Message.Trim(), input.SessionId, ConnectorUrl(server), Emit, ctx.RequestAborted);
+    await chat.RunAsync(agent, input.Message.Trim(), input.SessionId, ConnectorUrl(server), Emit, ctx.RequestAborted);
 });
 
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -540,8 +542,9 @@ static int RunSetup(string[] args, string defaultUrl)
 record ProfileDto(string? Profile);
 record ResumeTextDto(string? FileName, string? Text);
 record AiStatusDto(bool Connected, DateTime? SinceUtc);
-record ChatStatusDto(bool Available, bool InContainer);
-record ChatRequestDto(string? Message, string? SessionId);
+record ChatAgentDto(string Id, string Name, bool Installed, string[] SetupSteps);
+record ChatStatusDto(ChatAgentDto[] Agents, bool InContainer);
+record ChatRequestDto(string? Message, string? SessionId, string? Agent);
 
 // Lets the tests start the app (WebApplicationFactory<Program>).
 public partial class Program;

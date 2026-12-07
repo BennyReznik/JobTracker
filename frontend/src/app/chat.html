@@ -8,68 +8,102 @@
     <button class="small" (click)="close.emit()" title="Close the chat">✕</button>
   </header>
 
+  @if (status(); as s) {
+    @if (s.agents.length) {
+      <div class="agents" role="radiogroup" aria-label="The AI that answers">
+        <span class="dim">AI:</span>
+        @for (a of s.agents; track a.id) {
+          <button
+            type="button"
+            role="radio"
+            class="agent"
+            [class.selected]="a.id === agentId()"
+            [class.missing]="!a.installed"
+            [attr.aria-checked]="a.id === agentId()"
+            [title]="agentTitle(a)"
+            (click)="chooseAgent(a)"
+          >
+            {{ a.name }}
+            @if (!a.installed) {
+              <span class="badge">not installed</span>
+            }
+          </button>
+        }
+      </div>
+    }
+  }
+
   <div class="log" #log>
     @if (status(); as s) {
-      @if (!s.available) {
-        <div class="setup">
-          <strong>The chat needs Claude Code on this computer</strong>
-          @if (s.inContainer) {
-            <p>
-              Job Tracker is running in Docker, where Claude Code isn't installed. Use the downloaded Job Tracker
-              program for the chat, or connect your own AI app (below).
+      @if (agent(); as a) {
+        @if (!a.installed) {
+          <div class="setup">
+            <strong>{{ a.name }} isn't installed on this computer</strong>
+            @if (s.inContainer) {
+              <p>
+                Job Tracker is running in Docker, where AI tools aren't installed. Use the downloaded Job Tracker
+                program for the chat, or connect your own AI app (below).
+              </p>
+            } @else {
+              <p>The chat uses your own {{ a.name }} account, with no API key. Set it up once:</p>
+              <ol>
+                @for (step of a.setupSteps; track $index) {
+                  <li [innerHTML]="inline(step)"></li>
+                }
+                <li>Come back here and click <strong>Check again</strong>.</li>
+              </ol>
+              <button type="button" (click)="loadStatus()">Check again</button>
+            }
+            <p class="other">
+              Use Cursor, Claude Desktop or another AI app instead?
+              <button type="button" class="link" (click)="useOtherApp.emit()">Connect another AI app</button>
             </p>
-          } @else {
-            <p>It uses your Claude plan, with no API key. Set it up once:</p>
-            <ol>
-              <li>Install Claude Code from <a href="https://claude.com/claude-code" target="_blank" rel="noopener">claude.com/claude-code</a>.</li>
-              <li>Open a terminal, run <code>claude</code> and sign in.</li>
-              <li>Close this chat and open it again.</li>
-            </ol>
-          }
-          <p class="other">
-            Use Copilot, Cursor, Claude Desktop or another AI app instead?
-            <button type="button" class="link" (click)="useOtherApp.emit()">Connect another AI app</button>
-          </p>
-        </div>
-      } @else if (!messages().length) {
-        <div class="welcome">
-          <p>
-            Paste a job link or description and I'll check the fit against your resume, add it to your tracker and
-            help with the next step. You can also tell me news about your applications.
-          </p>
-          <p class="dim">For example:</p>
-          @for (e of examples; track e) {
-            <button class="example" (click)="useExample(e)">{{ e }}</button>
-          }
-          <p class="dim other">
-            Prefer your own AI app?
-            <button type="button" class="link" (click)="useOtherApp.emit()">Connect another AI app</button>
-          </p>
+          </div>
+        } @else if (!messages().length) {
+          <div class="welcome">
+            <p>
+              Paste a job link or description and I'll check the fit against your resume, add it to your tracker and
+              help with the next step. You can also tell me news about your applications.
+            </p>
+            <p class="dim">For example:</p>
+            @for (e of examples; track e) {
+              <button class="example" (click)="useExample(e)">{{ e }}</button>
+            }
+            <p class="dim other">
+              Prefer your own AI app?
+              <button type="button" class="link" (click)="useOtherApp.emit()">Connect another AI app</button>
+            </p>
+          </div>
+        }
+      } @else {
+        <div class="setup" role="alert">
+          <strong>Couldn't reach Job Tracker</strong>
+          <p>Make sure Job Tracker is still running, then try again.</p>
+          <button type="button" (click)="loadStatus()">Try again</button>
         </div>
       }
     }
 
     @for (m of messages(); track $index) {
-      <div class="msg" [class.user]="m.role === 'user'" [class.ai]="m.role === 'ai'">
-        @if (m.role === 'user') {
-          <div class="bubble">{{ m.text }}</div>
-        } @else {
-          @if (m.text) {
-            <div class="bubble md" [innerHTML]="html(m.text)"></div>
+      @if (m.role === 'note') {
+        <div class="note">{{ m.text }}</div>
+      } @else {
+        <div class="msg" [class.user]="m.role === 'user'" [class.ai]="m.role === 'ai'">
+          @if (m.role === 'user') {
+            <div class="bubble">{{ m.text }}</div>
+          } @else {
+            @if (m.text) {
+              <div class="bubble md" [innerHTML]="html(m.text)"></div>
+            }
+            @if (m.activity) {
+              <div class="activity"><span class="dots" aria-hidden="true"></span>{{ m.activity }}…</div>
+            }
+            @if (m.error; as err) {
+              <div class="chat-error" role="alert" [innerHTML]="inline(err.message)"></div>
+            }
           }
-          @if (m.activity) {
-            <div class="activity"><span class="dots" aria-hidden="true"></span>{{ m.activity }}…</div>
-          }
-          @if (m.error; as err) {
-            <div class="chat-error" role="alert">
-              {{ err.message }}
-              @if (err.code === 'not-signed-in') {
-                <div class="dim">In a terminal: <code>claude</code>, then follow the sign-in steps.</div>
-              }
-            </div>
-          }
-        }
-      </div>
+        </div>
+      }
     }
   </div>
 
@@ -79,14 +113,14 @@
       rows="3"
       [(ngModel)]="draft"
       (keydown)="onKeydown($event)"
-      [disabled]="status()?.available === false"
+      [disabled]="!ready()"
       placeholder="Paste a job link or description, or ask anything…  (Enter to send, Shift+Enter for a new line)"
       aria-label="Message"
     ></textarea>
     @if (busy()) {
       <button type="button" (click)="stop()">Stop</button>
     } @else {
-      <button type="submit" class="primary" [disabled]="!draft.trim() || status()?.available === false">Send</button>
+      <button type="submit" class="primary" [disabled]="!draft.trim() || !ready()">Send</button>
     }
   </form>
 </aside>

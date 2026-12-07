@@ -9,9 +9,18 @@ export type ChatEvent =
   | { type: 'done'; sessionId: string | null }
   | { type: 'error'; message: string; code: 'not-installed' | 'not-signed-in' | 'failed' };
 
+/** An AI command-line tool the chat can use (see backend Ai/ChatAgents.cs). */
+export interface ChatAgent {
+  id: string;
+  name: string;
+  /** Found on this computer. */
+  installed: boolean;
+  /** How to install it and sign in, in Markdown. */
+  setupSteps: string[];
+}
+
 export interface ChatStatus {
-  /** Claude Code was found on this computer. */
-  available: boolean;
+  agents: ChatAgent[];
   inContainer: boolean;
 }
 
@@ -24,11 +33,11 @@ export class ChatService {
   }
 
   /** Sends a message and yields the reply as it arrives. Abort the signal to stop it. */
-  async *send(message: string, sessionId: string | null, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
+  async *send(agent: string, message: string, sessionId: string | null, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, sessionId }),
+      body: JSON.stringify({ agent, message, sessionId }),
       signal,
     });
     if (!response.ok || !response.body) {
