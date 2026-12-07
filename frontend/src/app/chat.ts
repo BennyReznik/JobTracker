@@ -43,6 +43,10 @@ export class Chat implements OnInit {
   readonly agentId = signal<string | null>(localStorage.getItem(AGENT_KEY));
   readonly agent = computed(() => this.status()?.agents.find((a) => a.id === this.agentId()) ?? null);
   readonly ready = computed(() => !!this.agent()?.installed);
+  /** "Switch" was clicked: show the list of AIs. */
+  readonly picking = signal(false);
+  /** The list shows until a working AI is chosen; after that, only its name and a Switch button. */
+  readonly showAgentList = computed(() => this.picking() || !this.ready());
   draft = '';
   private sessionId: string | null = null;
   /** The AI the conversation in sessionId belongs to: another AI can't continue it. */
@@ -81,6 +85,8 @@ export class Chat implements OnInit {
   }
 
   chooseAgent(agent: ChatAgent): void {
+    // A working AI closes the list; one that isn't installed keeps it open, next to its setup steps.
+    this.picking.set(!agent.installed);
     if (agent.id === this.agentId()) return;
     if (this.busy()) this.stop();
     this.agentId.set(agent.id);

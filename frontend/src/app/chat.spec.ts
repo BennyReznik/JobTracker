@@ -124,6 +124,8 @@ describe('Chat', () => {
       const el = fixture.nativeElement as HTMLElement;
       const pick = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('button.agent')].find((b) => b.textContent?.includes(name))!;
 
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Switch')!.click();
+      fixture.detectChanges();
       expect(pick('GitHub Copilot').classList).toContain('missing');
       expect(pick('GitHub Copilot').textContent).toContain('not installed');
       expect(pick('Claude Code').getAttribute('aria-checked')).toBe('true');
@@ -142,6 +144,31 @@ describe('Chat', () => {
       [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Check again'))!.click();
       await vi.waitFor(() => expect(fixture.componentInstance.ready()).toBe(true));
       expect(fixture.componentInstance.agentId()).toBe('copilot');
+    });
+
+    it('shows only the chosen AI and a Switch button, and the list on request', async () => {
+      const fixture = setUp([claude, { ...copilot, installed: true }]);
+      await fixture.componentInstance.ngOnInit();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const chat = fixture.componentInstance;
+
+      expect(el.querySelectorAll('button.agent').length).toBe(0);
+      expect(el.querySelector('.agents .current')?.textContent).toBe('Claude Code');
+
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Switch')!.click();
+      fixture.detectChanges();
+      expect(el.querySelectorAll('button.agent').length).toBe(2);
+
+      chat.chooseAgent({ ...copilot, installed: true });
+      fixture.detectChanges();
+      expect(el.querySelectorAll('button.agent').length).toBe(0);
+      expect(el.querySelector('.agents .current')?.textContent).toBe('GitHub Copilot');
+
+      // Choosing one that isn't installed keeps the list open, so another can be picked.
+      chat.picking.set(true);
+      chat.chooseAgent({ ...copilot, id: 'other', name: 'Other', installed: false });
+      expect(chat.showAgentList()).toBe(true);
     });
 
     it('starts a new conversation when another AI takes over', async () => {
