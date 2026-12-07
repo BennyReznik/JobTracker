@@ -1,0 +1,73 @@
+<div class="backdrop" (click)="close.emit()">
+  <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm">
+    <h2>{{ editing() ? 'Edit job' : 'Add job' }}</h2>
+
+    @if (!editing()) {
+      <div class="ai-tip">
+        <span class="ai-tip-icon" aria-hidden="true">✨</span>
+        <p>
+          <strong>Let your AI fill this in.</strong>
+          Paste the job link or description in the chat and it adds the job here, with the fit, the commute and the key
+          requirements.
+          <button type="button" class="link" (click)="openChat.emit()">Open the chat</button>
+        </p>
+      </div>
+    }
+
+    <div class="grid">
+      <label>Company <input name="company" [(ngModel)]="form.company" required /></label>
+      <label>Role <input name="role" [(ngModel)]="form.role" required /></label>
+
+      <label>Status
+        <select name="status" [(ngModel)]="form.status">
+          @for (s of statuses; track s.value) {
+            <option [value]="s.value">{{ s.label }}</option>
+          }
+        </select>
+      </label>
+      <label>Date applied <input type="date" name="applied" [(ngModel)]="form.applied" /></label>
+
+      <label>Next step <input name="nextStep" [(ngModel)]="form.nextStep" /></label>
+      <label>Next step date <input type="date" name="nextDate" [(ngModel)]="form.nextDate" /></label>
+
+      <label class="wide">Posting URL <input name="url" [(ngModel)]="form.url" /></label>
+      <label class="wide">Location <input name="location" [(ngModel)]="form.location" /></label>
+
+      <label>Car min (min) <input type="number" min="0" max="1440" name="carMin" [(ngModel)]="form.carMin" /></label>
+      <label>Car max (min) <input type="number" min="0" max="1440" name="carMax" [(ngModel)]="form.carMax" /></label>
+      <label class="wide">Car note <input name="carNote" [(ngModel)]="form.carNote" /></label>
+
+      <label>Transit min (min) <input type="number" min="0" max="1440" name="transitMin" [(ngModel)]="form.transitMin" /></label>
+      <label>Transit max (min) <input type="number" min="0" max="1440" name="transitMax" [(ngModel)]="form.transitMax" /></label>
+      <label class="wide">Transit note <input name="transitNote" [(ngModel)]="form.transitNote" /></label>
+
+      <label class="wide">Notes <textarea rows="4" name="notes" [(ngModel)]="form.notes"></textarea></label>
+    </div>
+
+    @if (error()) {
+      <div class="error" role="alert">{{ error() }}</div>
+    }
+
+    @if (conflict()) {
+      <div class="conflict" role="alert">
+        <p>
+          <strong>This job changed after you opened it</strong>, probably by your AI app, so your edits weren't
+          saved. Load the latest version, or save yours over it.
+        </p>
+        <div class="choices">
+          <button type="button" class="primary" (click)="loadLatest()">Load the latest</button>
+          <button type="button" (click)="saveMineAnyway()">Save mine anyway</button>
+        </div>
+      </div>
+    }
+
+    <div class="actions">
+      @if (editing()) {
+        <button type="button" class="danger" (click)="remove()">Delete</button>
+      }
+      <span class="spacer"></span>
+      <button type="button" (click)="close.emit()">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</div>

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Resume } from './job.model';
-import { JobService } from './job.service';
+import { Resume } from '../jobs/job.model';
+import { JobService } from '../jobs/job.service';
 import { Profile } from './profile';
 
 describe('Profile', () => {
