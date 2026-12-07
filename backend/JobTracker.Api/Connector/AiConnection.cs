@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Connector;
 
 /// <summary>
 /// Remembers that an AI app has used the connector, so the page stops pointing new users to

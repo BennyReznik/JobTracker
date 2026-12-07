@@ -1,4 +1,4 @@
-namespace JobTracker.Api;
+namespace JobTracker.Api.Hosting;
 
 /// <summary>
 /// Stops the downloaded program when the user closes Job Tracker in the browser.

@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using JobTracker.Api.Ai;
+using JobTracker.Api.Chat;
 
 namespace JobTracker.Api.Tests;
 
@@ -207,7 +207,7 @@ public class ChatApiTests : IAsyncDisposable
     {
         var path = _app.Data.File(name);
         File.WriteAllText(path, "#!/bin/sh\n" + script.Replace("\r\n", "\n"));
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return path;
     }
 

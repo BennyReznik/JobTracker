@@ -2,12 +2,13 @@ using System.ComponentModel;
 using System.Text.Json;
 using JobTracker.Api.Data;
 using JobTracker.Api.Models;
+using JobTracker.Api.Profile;
 using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Connector;
 
 /// <summary>
 /// The MCP connector: lets the user's own AI app (Claude Code, Claude Desktop, Cursor,
@@ -36,7 +37,7 @@ public static class McpConnector
         services
             .AddMcpServer(o =>
             {
-                o.ServerInfo = new Implementation { Name = "job-tracker", Version = JobTracker.Api.Logging.AppInfo.Version };
+                o.ServerInfo = new Implementation { Name = "job-tracker", Version = JobTracker.Api.Hosting.AppInfo.Version };
                 o.ServerInstructions = Instructions;
             })
             .WithTools<JobMcpTools>()

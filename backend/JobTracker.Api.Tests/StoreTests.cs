@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
-using JobTracker.Api.Ai;
+using JobTracker.Api.Connector;
+using JobTracker.Api.Profile;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Content;

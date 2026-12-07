@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Chat;
 
 /// <summary>What the chat window receives while the AI answers (sent to the page as server-sent events).</summary>
 public abstract record ChatEvent(string Type)

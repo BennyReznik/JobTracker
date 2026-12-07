@@ -5,7 +5,7 @@ using System.Xml.Linq;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Profile;
 
 /// <summary>
 /// The user's resume as plain text, so their AI app can judge how well a job fits (get_resume tool).

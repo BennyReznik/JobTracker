@@ -4,7 +4,7 @@ using JobTracker.Api.Data;
 using JobTracker.Api.Models;
 using Microsoft.EntityFrameworkCore;
 
-namespace JobTracker.Api.Ai;
+namespace JobTracker.Api.Connector;
 
 /// <summary>
 /// Job tools used by the MCP connector, so every AI app
