@@ -33,15 +33,15 @@ To stop it from opening the browser, start it with `--OpenBrowser=false`.
 
 Click **💬 Chat** and paste a job link or description, or tell it news like "Acme rejected me". Your own Claude Code answers right in the page, on your Claude plan. It checks the fit against your resume, adds or updates the job, and the list refreshes by itself. It can use only your tracker and read or search the web, not your files.
 
-It needs [Claude Code](https://claude.com/claude-code) installed on the same computer, and signed in once: run `claude` in a terminal and follow the sign-in steps. The chat isn't available when Job Tracker runs in Docker; use your AI app instead (below).
+It needs [Claude Code](https://claude.com/claude-code) installed on the same computer, and signed in once: run `claude` in a terminal and follow the sign-in steps. The chat isn't available when Job Tracker runs in Docker; connect your own AI app instead (below).
 
-## Use your AI app to fill in jobs (optional, no API key)
+## Or use another AI app (optional, no API key)
 
-Job Tracker works with the AI app you already use, on the plan you already have. There's no API key to create and nothing extra to pay. Paste a job link or the full job description in your AI app's chat and ask it to add the job to Job Tracker. It reads the posting, checks whether the job is already tracked, and fills in company, role, location, notes and, if you've said where you live, commute estimates. You can also tell it news, like "I applied to Acme today" or "Acme rejected me", or ask it to summarize your job search.
+If you use Copilot, Cursor, Claude Desktop or another AI app, or run Job Tracker in Docker, connect that app instead of using the chat. It works on the plan you already have. There's no API key to create and nothing extra to pay. Paste a job link or the full job description in your AI app's chat and ask it to add the job to Job Tracker. It reads the posting, checks whether the job is already tracked, and fills in company, role, location, notes and, if you've said where you live, commute estimates. You can also tell it news, like "I applied to Acme today" or "Acme rejected me", or ask it to summarize your job search.
 
 The tracker includes an MCP connector, the standard way AI apps connect to other programs. Set it up once:
 
-1. Start Job Tracker and click **🔌 Connect your AI**.
+1. Start Job Tracker, open **💬 Chat** and click **Connect another AI app**.
 2. Choose your app: Claude Desktop, Claude Code, Cursor, VS Code (Copilot), Codex, Gemini CLI, or Other.
 3. Click **Set it up for me**. Job Tracker adds itself to that app's settings file. It saves a backup of the file first (`<file>.backup-<date>`) and changes only its own `job-tracker` entry, so your other settings stay as they are. The screen also shows the settings to copy, if you'd rather do it by hand.
 4. Restart the AI app (or start a new session) as the screen says.

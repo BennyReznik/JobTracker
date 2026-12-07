@@ -31,6 +31,8 @@ export class Chat implements OnInit {
   readonly close = output<void>();
   /** The AI added or changed jobs: the page reloads its list. */
   readonly jobsChanged = output<void>();
+  /** The user wants to use another AI app (Copilot, Cursor, Claude Desktop…) through the connector instead. */
+  readonly useOtherApp = output<void>();
 
   readonly status = signal<ChatStatus | null>(null);
   readonly messages = signal<ChatMessage[]>([]);

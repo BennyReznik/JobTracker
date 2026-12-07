@@ -23,6 +23,11 @@ button.example {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .setup ol { margin: 0; padding-left: 20px; line-height: 1.6; }
+.other { margin: 12px 0 0; font-size: 13px; }
+button.link {
+  padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600;
+  cursor: pointer; text-decoration: underline;
+}
 
 .msg { display: flex; flex-direction: column; max-width: 100%; }
 .msg.user { align-items: flex-end; }

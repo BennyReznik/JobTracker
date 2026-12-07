@@ -157,40 +157,43 @@ describe('App', () => {
     });
   });
 
-  describe('Connect your AI hint', () => {
+  describe('Start-here hint on the Chat button', () => {
     it('shows until an AI app has connected', async () => {
-      expect((await start([], false)).showConnectHint()).toBe(true);
+      expect((await start([], false)).showChatHint()).toBe(true);
       TestBed.resetTestingModule();
-      expect((await start([], true)).showConnectHint()).toBe(false);
+      expect((await start([], true)).showChatHint()).toBe(false);
     });
 
     it('hides while a window is open', async () => {
       const app = await start([], false);
       app.openNew();
-      expect(app.showConnectHint()).toBe(false);
+      expect(app.showChatHint()).toBe(false);
       app.closeDialog();
       app.profileOpen.set(true);
-      expect(app.showConnectHint()).toBe(false);
+      expect(app.showChatHint()).toBe(false);
       app.profileOpen.set(false);
+      app.chatOpen.set(true);
+      expect(app.showChatHint()).toBe(false);
+      app.chatOpen.set(false);
       app.openConnect();
-      expect(app.showConnectHint()).toBe(false);
+      expect(app.showChatHint()).toBe(false);
     });
 
     it('"Not now" hides it from then on, but the button keeps its dot', async () => {
       const app = await start([], false);
-      app.dismissConnectHint();
-      expect(app.showConnectHint()).toBe(false);
+      app.dismissChatHint();
+      expect(app.showChatHint()).toBe(false);
       expect(app.aiConnected()).toBe(false);
 
       TestBed.resetTestingModule();
-      expect((await start([], false)).showConnectHint()).toBe(false);
+      expect((await start([], false)).showChatHint()).toBe(false);
     });
 
     it('goes away after Refresh once the AI app has connected', async () => {
       const app = await start([], false);
       api.connected = true;
       await app.refresh();
-      expect(app.showConnectHint()).toBe(false);
+      expect(app.showChatHint()).toBe(false);
       expect(app.aiConnected()).toBe(true);
     });
   });

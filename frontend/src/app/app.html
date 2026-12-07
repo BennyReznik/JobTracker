@@ -1,35 +1,36 @@
 <header class="top">
   <h1>Job Search Tracker</h1>
   <div class="top-actions">
-    <button (click)="refresh()" title="Show jobs your AI app added or changed">↻ Refresh</button>
-    <button (click)="profileOpen.set(true)" title="About you and your resume, for your AI app">👤 Your profile</button>
+    <button (click)="refresh()" title="Show the latest changes">↻ Refresh</button>
+    <button (click)="profileOpen.set(true)" title="About you and your resume, for the AI">👤 Your profile</button>
     <span class="hint-anchor">
       <button
-        (click)="openConnect()"
+        (click)="chatOpen.set(!chatOpen())"
         [class.nudge]="!aiConnected()"
-        [attr.aria-describedby]="showConnectHint() ? 'connect-hint' : null"
-      >🔌 Connect your AI</button>
-      @if (showConnectHint()) {
-        <div class="connect-hint" id="connect-hint" role="note">
-          <strong>Start here: connect your AI app</strong>
+        [class.active]="chatOpen()"
+        [attr.aria-describedby]="showChatHint() ? 'chat-hint' : null"
+        title="Paste a job or ask your AI, right here"
+      >💬 Chat</button>
+      @if (showChatHint()) {
+        <div class="start-hint" id="chat-hint" role="note">
+          <strong>Start here: paste a job in the chat</strong>
           <p>
-            Use Claude, Cursor, VS Code or another AI app you already have. Paste a job link in its chat and it adds the
-            job here, tells you if it fits your resume and drafts a cover letter. It takes a minute, with no API key.
+            Paste a job link or description. Your AI checks the fit against your resume, adds the job here and drafts a
+            cover letter if you want one. It uses Claude Code on this computer, with no API key.
           </p>
           <div class="hint-actions">
-            <button class="primary" (click)="openConnect()">Connect now</button>
-            <button (click)="dismissConnectHint()">Not now</button>
+            <button class="primary" (click)="chatOpen.set(true)">Open the chat</button>
+            <button (click)="dismissChatHint()">Not now</button>
           </div>
         </div>
       }
     </span>
-    <button (click)="chatOpen.set(!chatOpen())" [class.active]="chatOpen()" title="Paste a job or ask your AI, right here">💬 Chat</button>
     <button class="primary" (click)="openNew()">+ Add job</button>
   </div>
 </header>
 
 @if (chatOpen()) {
-  <app-chat (close)="chatOpen.set(false)" (jobsChanged)="refresh()" />
+  <app-chat (close)="chatOpen.set(false)" (jobsChanged)="refresh()" (useOtherApp)="chatOpen.set(false); openConnect()" />
 }
 
 @if (connectOpen()) {

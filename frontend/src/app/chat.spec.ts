@@ -98,6 +98,24 @@ describe('Chat', () => {
     await vi.waitFor(() => expect(api.send).toHaveBeenCalledWith('line one', null, expect.any(AbortSignal)));
   });
 
+  it('offers another AI app when Claude Code is missing', async () => {
+    api = { status: vi.fn(async () => ({ available: false, inContainer: false })), send: vi.fn() };
+    TestBed.configureTestingModule({ imports: [Chat], providers: [{ provide: ChatService, useValue: api }] });
+    const fixture = TestBed.createComponent(Chat);
+    const other = vi.fn();
+    fixture.componentInstance.useOtherApp.subscribe(other);
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('The chat needs Claude Code on this computer');
+    const link = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Connect another AI app'),
+    )!;
+    link.click();
+    expect(other).toHaveBeenCalled();
+  });
+
   it('renders the reply as Markdown, with links opening in a new tab', async () => {
     const chat = await open();
     const html = chat.html('**Good fit.** See [the posting](https://example.com/job)');
