@@ -9,7 +9,13 @@
   </header>
 
   @if (status(); as s) {
-    @if (s.agents.length) {
+    @if (!showAgentList() && agent(); as a) {
+      <div class="agents">
+        <span class="dim">AI:</span>
+        <strong class="current">{{ a.name }}</strong>
+        <button type="button" class="small" (click)="picking.set(true)" title="Choose another AI">Switch</button>
+      </div>
+    } @else if (s.agents.length) {
       <div class="agents" role="radiogroup" aria-label="The AI that answers">
         <span class="dim">AI:</span>
         @for (a of s.agents; track a.id) {
