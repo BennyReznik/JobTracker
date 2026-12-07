@@ -127,4 +127,3 @@ jobs:
           files: release/*
           fail_on_unmatched_files: true
           generate_release_notes: true
-          body: "[Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy)"
