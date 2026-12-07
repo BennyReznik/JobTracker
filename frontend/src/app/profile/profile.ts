@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Resume } from './job.model';
-import { JobService } from './job.service';
+import { Resume } from '../jobs/job.model';
+import { JobService } from '../jobs/job.service';
 
 /** "Your profile": about you and your resume, which your AI app reads to judge fit and draft cover letters. */
 @Component({

@@ -1,13 +1,12 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Chat } from './chat';
-import { ConnectAi } from './connect-ai';
-import { Profile } from './profile';
-import {
-  Job, JobFilter, JobInput, JobSort, JobStatus, SORTS, STATUSES, STATUS_SORT_ORDER, StatusInfo, emptyJob, isActive,
-} from './job.model';
-import { JobService } from './job.service';
+import { Chat } from './chat/chat';
+import { ConnectAi } from './connect-ai/connect-ai';
+import { JobDialog } from './jobs/job-dialog';
+import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
+import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive } from './jobs/job.model';
+import { JobService } from './jobs/job.service';
+import { Profile } from './profile/profile';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
@@ -26,7 +25,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile, Chat],
+  imports: [FormsModule, ConnectAi, Profile, Chat, JobDialog],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -45,12 +44,9 @@ export class App implements OnInit {
   readonly error = signal<string | null>(null);
   readonly loading = signal(true);
 
-  // Edit dialog state
-  readonly editing = signal<Job | null>(null);
+  /** The Add job / Edit job window: open, and the job it edits (null for a new one). */
   readonly dialogOpen = signal(false);
-  /** The job as saved elsewhere (usually by the AI app) after this window was opened; set when Save was refused. */
-  readonly conflict = signal<Job | null>(null);
-  form: JobInput = emptyJob();
+  readonly editing = signal<Job | null>(null);
 
   readonly counts = computed(() => {
     const result: Record<string, number> = { all: this.jobs().length, active: 0 };
@@ -62,33 +58,7 @@ export class App implements OnInit {
     return result;
   });
 
-  readonly visible = computed(() => {
-    const f = this.filter();
-    const q = this.search().trim().toLowerCase();
-    const filtered = this.jobs().filter((j) => {
-      if (f === 'active' ? !isActive(j.status) : f !== 'all' && j.status !== f) return false;
-      if (!q) return true;
-      return [j.company, j.role, j.location, j.notes]
-        .filter(Boolean)
-        .some((v) => v!.toLowerCase().includes(q));
-    });
-    return this.sorted(filtered, this.sort());
-  });
-
-  /** 'updated' keeps the API order (most recently updated first). */
-  private sorted(list: Job[], sort: JobSort): Job[] {
-    if (sort === 'updated') return list;
-    if (sort === 'status') {
-      // Stable sort: within a status, jobs keep the last-updated order.
-      const rank = (s: JobStatus) => STATUS_SORT_ORDER.indexOf(s);
-      return [...list].sort((a, b) => rank(a.status) - rank(b.status));
-    }
-    const dir = sort === 'applied-desc' ? -1 : 1;
-    return [...list].sort((a, b) => {
-      if (!a.applied || !b.applied) return (a.applied ? 0 : 1) - (b.applied ? 0 : 1); // no date → last
-      return a.applied.localeCompare(b.applied) * dir; // yyyy-mm-dd sorts as text
-    });
-  }
+  readonly visible = computed(() => sortJobs(filterJobs(this.jobs(), this.filter(), this.search()), this.sort()));
 
   setSort(s: JobSort): void {
     this.sort.set(s);
@@ -133,45 +103,16 @@ export class App implements OnInit {
     localStorage.setItem(FILTER_KEY, f);
   }
 
-  // ---- commute / arrival helpers ----
+  // ---- shown on each job card (see jobs/job-display.ts) ----
 
-  private toMinutes(hhmm: string): number {
-    const [h, m] = hhmm.split(':').map(Number);
-    return h * 60 + m;
-  }
-
-  private fmt(totalMinutes: number): string {
-    const t = ((totalMinutes % 1440) + 1440) % 1440;
-    const h = Math.floor(t / 60).toString().padStart(2, '0');
-    const m = (t % 60).toString().padStart(2, '0');
-    return `${h}:${m}`;
-  }
-
-  /** Earliest arrival (leave at start of window + min) to latest (end of window + max). */
   arrival(min: number | null, max: number | null): string | null {
-    if (min == null && max == null) return null;
-    const lo = min ?? max!;
-    const hi = max ?? min!;
-    return `${this.fmt(this.toMinutes(this.leaveFrom()) + lo)}–${this.fmt(this.toMinutes(this.leaveTo()) + hi)}`;
+    return arrival(min, max, this.leaveFrom(), this.leaveTo());
   }
 
-  duration(min: number | null, max: number | null): string | null {
-    if (min == null && max == null) return null;
-    if (min == null || max == null || min === max) return `${min ?? max} min`;
-    return `${min}–${max} min`;
-  }
-
-  // ---- next-step due state ----
+  readonly duration = duration;
 
   dueState(j: Job): 'overdue' | 'soon' | null {
-    if (!j.nextDate) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const due = new Date(j.nextDate + 'T00:00:00');
-    const days = Math.round((due.getTime() - today.getTime()) / 86400000);
-    if (days < 0) return 'overdue';
-    if (days <= 3) return 'soon';
-    return null;
+    return dueState(j.nextDate);
   }
 
   // ---- settings ----
@@ -236,116 +177,30 @@ export class App implements OnInit {
     await this.checkAiStatus();
   }
 
-  // ---- dialog ----
+  // ---- the Add job / Edit job window (see jobs/job-dialog.ts) ----
 
   openNew(): void {
-    this.error.set(null);
-    this.conflict.set(null);
     this.editing.set(null);
-    this.form = emptyJob();
     this.dialogOpen.set(true);
   }
 
   openEdit(job: Job): void {
-    this.error.set(null);
-    this.conflict.set(null);
     this.editing.set(job);
-    const { id: _id, updatedUtc: _u, ...input } = job;
-    this.form = { ...input };
     this.dialogOpen.set(true);
   }
 
   closeDialog(): void {
-    this.conflict.set(null);
     this.dialogOpen.set(false);
   }
 
-  async save(): Promise<void> {
-    if (!this.form.company.trim() && !this.form.role.trim()) return;
-    const payload = this.normalize(this.form);
-    try {
-      const current = this.editing();
-      if (current) {
-        // Send the version this window opened, so changes made meanwhile (e.g. by the AI app) aren't overwritten.
-        const saved = await this.api.update(current.id, payload, current.updatedUtc);
-        this.replaceInList(saved);
-      } else {
-        const saved = await this.api.create(payload);
-        this.jobs.update((list) => [saved, ...list]);
-      }
-      this.error.set(null);
-      this.conflict.set(null);
-      this.dialogOpen.set(false);
-    } catch (e) {
-      if (e instanceof HttpErrorResponse && e.status === 409 && e.error?.id) {
-        // Keep the window and the user's edits; show the newer version in the list and let them choose.
-        this.conflict.set(e.error as Job);
-        this.replaceInList(e.error as Job);
-        return;
-      }
-      this.error.set(App.validationMessage(e) ?? 'Saving failed. Check the fields and try again.');
-    }
+  /** Added or updated (or found changed elsewhere): show that version in the list. */
+  showSaved(job: Job): void {
+    this.jobs.update((list) =>
+      list.some((j) => j.id === job.id) ? list.map((j) => (j.id === job.id ? job : j)) : [job, ...list],
+    );
   }
 
-  /** Throws away the edits in the window and shows the job as it is now. */
-  loadLatest(): void {
-    const latest = this.conflict();
-    if (latest) this.openEdit(latest);
-  }
-
-  /** Saves the edits in the window over the newer version. */
-  async saveMineAnyway(): Promise<void> {
-    const latest = this.conflict();
-    if (!latest) return;
-    this.editing.set(latest);
-    this.conflict.set(null);
-    await this.save();
-  }
-
-  /** The server's reasons from a 400 validation reply, e.g. "Car max (20 min) is less than car min (45 min)." */
-  private static validationMessage(e: unknown): string | null {
-    if (!(e instanceof HttpErrorResponse) || e.status !== 400) return null;
-    const errors = e.error?.errors as Record<string, string[]> | undefined;
-    const messages = errors ? Object.values(errors).flat() : [];
-    return messages.length ? messages.join(' ') : null;
-  }
-
-  private replaceInList(job: Job): void {
-    this.jobs.update((list) => list.map((j) => (j.id === job.id ? job : j)));
-  }
-
-  async remove(): Promise<void> {
-    const current = this.editing();
-    if (!current || !confirm(`Delete "${current.company} – ${current.role}"?`)) return;
-    try {
-      await this.api.remove(current.id);
-      this.jobs.update((list) => list.filter((j) => j.id !== current.id));
-      this.dialogOpen.set(false);
-    } catch {
-      this.error.set('Delete failed.');
-    }
-  }
-
-  /** Empty inputs become null so the API stores them as missing. */
-  private normalize(f: JobInput): JobInput {
-    const s = (v: string | null) => (v && v.trim() ? v.trim() : null);
-    const n = (v: number | null) => (v === null || (v as unknown) === '' ? null : Number(v));
-    return {
-      ...f,
-      company: f.company.trim(),
-      role: f.role.trim(),
-      applied: s(f.applied),
-      nextStep: s(f.nextStep),
-      nextDate: s(f.nextDate),
-      url: s(f.url),
-      notes: s(f.notes),
-      location: s(f.location),
-      carMin: n(f.carMin),
-      carMax: n(f.carMax),
-      carNote: s(f.carNote),
-      transitMin: n(f.transitMin),
-      transitMax: n(f.transitMax),
-      transitNote: s(f.transitNote),
-    };
+  removeFromList(id: string): void {
+    this.jobs.update((list) => list.filter((j) => j.id !== id));
   }
 }
