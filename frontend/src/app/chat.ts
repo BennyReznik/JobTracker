@@ -1,10 +1,11 @@
-import { Component, ElementRef, OnInit, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, inject, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
-import { ChatService, ChatStatus } from './chat.service';
+import { ChatAgent, ChatService, ChatStatus } from './chat.service';
 
 export interface ChatMessage {
-  role: 'user' | 'ai';
+  /** "note" is a line from the page itself, e.g. that another AI took over. */
+  role: 'user' | 'ai' | 'note';
   text: string;
   /** What the AI is doing right now, e.g. "Reading the page". */
   activity?: string | null;
@@ -12,11 +13,12 @@ export interface ChatMessage {
 }
 
 const STORAGE_KEY = 'jobTracker.chat';
+const AGENT_KEY = 'jobTracker.chatAgent';
 
 /**
  * The chat window: paste a job link or description, report news, or ask about the search.
- * Your own Claude Code answers through the server, with the tracker's tools; the job list refreshes
- * when it adds or changes a job. The conversation is kept in this browser until "New chat".
+ * The AI tool the user picks (Claude Code or GitHub Copilot) answers through the server, with the tracker's tools;
+ * the job list refreshes when it adds or changes a job. The conversation is kept in this browser until "New chat".
  */
 @Component({
   selector: 'app-chat',
@@ -31,14 +33,20 @@ export class Chat implements OnInit {
   readonly close = output<void>();
   /** The AI added or changed jobs: the page reloads its list. */
   readonly jobsChanged = output<void>();
-  /** The user wants to use another AI app (Copilot, Cursor, Claude Desktop…) through the connector instead. */
+  /** The user wants to use another AI app (Cursor, Claude Desktop…) through the connector instead. */
   readonly useOtherApp = output<void>();
 
   readonly status = signal<ChatStatus | null>(null);
   readonly messages = signal<ChatMessage[]>([]);
   readonly busy = signal(false);
+  /** The AI the user picked; one that isn't installed shows how to set it up. */
+  readonly agentId = signal<string | null>(localStorage.getItem(AGENT_KEY));
+  readonly agent = computed(() => this.status()?.agents.find((a) => a.id === this.agentId()) ?? null);
+  readonly ready = computed(() => !!this.agent()?.installed);
   draft = '';
   private sessionId: string | null = null;
+  /** The AI the conversation in sessionId belongs to: another AI can't continue it. */
+  private sessionAgent: string | null = null;
   private abort: AbortController | null = null;
 
   readonly examples = [
@@ -49,17 +57,57 @@ export class Chat implements OnInit {
 
   async ngOnInit(): Promise<void> {
     this.restore();
+    await this.loadStatus();
+  }
+
+  /** Looks for the AI tools again, e.g. after the user installed one. */
+  async loadStatus(): Promise<void> {
+    const firstLoad = this.status() === null;
+    let status: ChatStatus;
     try {
-      this.status.set(await this.api.status());
+      status = await this.api.status();
     } catch {
-      this.status.set({ available: false, inContainer: false });
+      status = { agents: [], inContainer: false };
     }
+    this.status.set(status);
+    // At start: the user's last pick if it's installed, else the first installed one, else the setup of their pick.
+    // On "Check again": keep what they're looking at.
+    const picked = status.agents.find((a) => a.id === this.agentId());
+    const choice =
+      picked?.installed || (picked && !firstLoad)
+        ? picked
+        : (status.agents.find((a) => a.installed) ?? picked ?? status.agents[0]);
+    if (choice && choice.id !== this.agentId()) this.agentId.set(choice.id);
+  }
+
+  chooseAgent(agent: ChatAgent): void {
+    if (agent.id === this.agentId()) return;
+    if (this.busy()) this.stop();
+    this.agentId.set(agent.id);
+    localStorage.setItem(AGENT_KEY, agent.id);
+    if (agent.installed && this.sessionAgent && this.sessionAgent !== agent.id && this.messages().length) {
+      this.messages.update((list) => [
+        ...list,
+        { role: 'note', text: `${agent.name} answers from here. It starts a new conversation and doesn't see the messages above.` },
+      ]);
+      this.save();
+    }
+  }
+
+  agentTitle(agent: ChatAgent): string {
+    return agent.installed
+      ? `Chat with ${agent.name}`
+      : `${agent.name} isn't installed on this computer. Click to see how to set it up.`;
   }
 
   html(text: string): string {
     const rendered = marked.parse(text, { async: false, gfm: true, breaks: true });
-    // Links open in a new tab, so the tracker stays open. Angular's [innerHTML] removes anything unsafe.
-    return rendered.replace(/<a href=/g, '<a target="_blank" rel="noopener noreferrer" href=');
+    return newTabLinks(rendered);
+  }
+
+  /** One line of Markdown (setup steps, error messages): links and `commands`. */
+  inline(text: string): string {
+    return newTabLinks(marked.parseInline(text, { async: false, gfm: true }));
   }
 
   useExample(text: string): void {
@@ -75,7 +123,8 @@ export class Chat implements OnInit {
 
   async send(): Promise<void> {
     const text = this.draft.trim();
-    if (!text || this.busy()) return;
+    const agent = this.agent();
+    if (!text || this.busy() || !agent?.installed) return;
     this.draft = '';
     this.messages.update((list) => [
       ...list,
@@ -87,8 +136,9 @@ export class Chat implements OnInit {
     let changed = false;
     this.scrollDown();
 
+    const sessionId = this.sessionAgent === agent.id ? this.sessionId : null;
     try {
-      for await (const ev of this.api.send(text, this.sessionId, this.abort.signal)) {
+      for await (const ev of this.api.send(agent.id, text, sessionId, this.abort.signal)) {
         switch (ev.type) {
           case 'text':
             this.updateReply((m) => ({ ...m, text: m.text + ev.value, activity: null }));
@@ -98,7 +148,10 @@ export class Chat implements OnInit {
             this.updateReply((m) => ({ ...m, activity: ev.label }));
             break;
           case 'done':
-            this.sessionId = ev.sessionId ?? this.sessionId;
+            if (ev.sessionId) {
+              this.sessionId = ev.sessionId;
+              this.sessionAgent = agent.id;
+            }
             break;
           case 'error':
             this.updateReply((m) => ({ ...m, error: { message: ev.message, code: ev.code } }));
@@ -127,6 +180,7 @@ export class Chat implements OnInit {
     if (this.busy()) this.abort?.abort();
     this.messages.set([]);
     this.sessionId = null;
+    this.sessionAgent = null;
     this.save();
   }
 
@@ -147,7 +201,7 @@ export class Chat implements OnInit {
 
   private save(): void {
     const messages = this.messages().slice(-60).map(({ role, text, error }) => ({ role, text, error }));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessionId: this.sessionId, messages }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessionId: this.sessionId, sessionAgent: this.sessionAgent, messages }));
   }
 
   private restore(): void {
@@ -156,9 +210,16 @@ export class Chat implements OnInit {
       if (saved && Array.isArray(saved.messages)) {
         this.messages.set(saved.messages);
         this.sessionId = typeof saved.sessionId === 'string' ? saved.sessionId : null;
+        // Conversations saved before there was a choice of AI were Claude Code's.
+        this.sessionAgent = typeof saved.sessionAgent === 'string' ? saved.sessionAgent : this.sessionId ? 'claude' : null;
       }
     } catch {
       localStorage.removeItem(STORAGE_KEY);
     }
   }
+}
+
+/** Links open in a new tab, so the tracker stays open. Angular's [innerHTML] removes anything unsafe. */
+function newTabLinks(html: string): string {
+  return html.replace(/<a href=/g, '<a target="_blank" rel="noopener noreferrer" href=');
 }

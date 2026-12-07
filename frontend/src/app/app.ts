@@ -174,8 +174,8 @@ export class App implements OnInit {
 
   readonly connectOpen = signal(false);
   readonly profileOpen = signal(false);
-  /** The chat panel, where the user's own AI answers inside the page. */
-  readonly chatOpen = signal(false);
+  /** The chat panel, where the user's own AI answers inside the page. Open when the app starts. */
+  readonly chatOpen = signal(true);
 
   /**
    * False until an AI has used the tracker's connector (the chat does too); starts true so the hint doesn't

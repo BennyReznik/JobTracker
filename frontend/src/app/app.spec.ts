@@ -157,15 +157,25 @@ describe('App', () => {
     });
   });
 
-  describe('Start-here hint on the Chat button', () => {
+  it('opens the chat when the app starts', async () => {
+    expect((await start()).chatOpen()).toBe(true);
+  });
+
+  describe('Start-here hint on the Chat button, once the chat is closed', () => {
+    async function closedChat(connected: boolean): Promise<App> {
+      const app = await start([], connected);
+      app.chatOpen.set(false);
+      return app;
+    }
+
     it('shows until an AI app has connected', async () => {
-      expect((await start([], false)).showChatHint()).toBe(true);
+      expect((await closedChat(false)).showChatHint()).toBe(true);
       TestBed.resetTestingModule();
-      expect((await start([], true)).showChatHint()).toBe(false);
+      expect((await closedChat(true)).showChatHint()).toBe(false);
     });
 
     it('hides while a window is open', async () => {
-      const app = await start([], false);
+      const app = await closedChat(false);
       app.openNew();
       expect(app.showChatHint()).toBe(false);
       app.closeDialog();
@@ -180,17 +190,17 @@ describe('App', () => {
     });
 
     it('"Not now" hides it from then on, but the button keeps its dot', async () => {
-      const app = await start([], false);
+      const app = await closedChat(false);
       app.dismissChatHint();
       expect(app.showChatHint()).toBe(false);
       expect(app.aiConnected()).toBe(false);
 
       TestBed.resetTestingModule();
-      expect((await start([], false)).showChatHint()).toBe(false);
+      expect((await closedChat(false)).showChatHint()).toBe(false);
     });
 
     it('goes away after Refresh once the AI app has connected', async () => {
-      const app = await start([], false);
+      const app = await closedChat(false);
       api.connected = true;
       await app.refresh();
       expect(app.showChatHint()).toBe(false);

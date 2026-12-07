@@ -57,3 +57,19 @@ button.link {
 
 .compose { display: flex; gap: 8px; align-items: flex-end; padding: 12px 14px; border-top: 1px solid var(--border); }
 .compose textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 40vh; font: inherit; font-size: 14px; }
+
+/* The AI picker. One that isn't installed is greyed out, but a click shows how to set it up. */
+.agents { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+button.agent {
+  padding: 5px 11px; font-size: 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg);
+  display: inline-flex; align-items: center; gap: 6px;
+}
+button.agent.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+button.agent.missing { color: var(--muted); opacity: 0.65; border-style: dashed; }
+button.agent.missing.selected { opacity: 0.9; }
+.badge { font-size: 11px; font-weight: 400; color: var(--muted); }
+.setup > button { margin-top: 8px; }
+
+.note { align-self: center; max-width: 90%; text-align: center; color: var(--muted); font-size: 12.5px; }
+.chat-error code { font-size: 12.5px; }
+.chat-error a, .setup a { color: var(--accent); }
