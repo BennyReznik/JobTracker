@@ -29,6 +29,12 @@ You don't need .NET, Node or Docker; everything is inside the download.
 `JobTracker --urls http://localhost:5200`.
 To stop it from opening the browser, start it with `--OpenBrowser=false`.
 
+## Chat inside Job Tracker (optional, no API key)
+
+Click **💬 Chat** and paste a job link or description, or tell it news like "Acme rejected me". Your own Claude Code answers right in the page, on your Claude plan. It checks the fit against your resume, adds or updates the job, and the list refreshes by itself. It can use only your tracker and read or search the web, not your files.
+
+It needs [Claude Code](https://claude.com/claude-code) installed on the same computer, and signed in once: run `claude` in a terminal and follow the sign-in steps. The chat isn't available when Job Tracker runs in Docker; use your AI app instead (below).
+
 ## Use your AI app to fill in jobs (optional, no API key)
 
 Job Tracker works with the AI app you already use, on the plan you already have. There's no API key to create and nothing extra to pay. Paste a job link or the full job description in your AI app's chat and ask it to add the job to Job Tracker. It reads the posting, checks whether the job is already tracked, and fills in company, role, location, notes and, if you've said where you live, commute estimates. You can also tell it news, like "I applied to Acme today" or "Acme rejected me", or ask it to summarize your job search.

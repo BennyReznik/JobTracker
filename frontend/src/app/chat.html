@@ -1,0 +1,84 @@
+<aside class="chat" aria-label="Chat with your AI">
+  <header>
+    <h2>💬 Chat</h2>
+    <span class="spacer"></span>
+    @if (messages().length) {
+      <button class="small" (click)="newChat()" title="Start a new conversation">New chat</button>
+    }
+    <button class="small" (click)="close.emit()" title="Close the chat">✕</button>
+  </header>
+
+  <div class="log" #log>
+    @if (status(); as s) {
+      @if (!s.available) {
+        <div class="setup">
+          <strong>The chat needs Claude Code on this computer</strong>
+          @if (s.inContainer) {
+            <p>
+              Job Tracker is running in Docker, where Claude Code isn't installed. Use the downloaded Job Tracker
+              program for the chat, or keep using your AI app through "Connect your AI".
+            </p>
+          } @else {
+            <p>It uses your Claude plan, with no API key. Set it up once:</p>
+            <ol>
+              <li>Install Claude Code from <a href="https://claude.com/claude-code" target="_blank" rel="noopener">claude.com/claude-code</a>.</li>
+              <li>Open a terminal, run <code>claude</code> and sign in.</li>
+              <li>Close this chat and open it again.</li>
+            </ol>
+          }
+        </div>
+      } @else if (!messages().length) {
+        <div class="welcome">
+          <p>
+            Paste a job link or description and I'll check the fit against your resume, add it to your tracker and
+            help with the next step. You can also tell me news about your applications.
+          </p>
+          <p class="dim">For example:</p>
+          @for (e of examples; track e) {
+            <button class="example" (click)="useExample(e)">{{ e }}</button>
+          }
+        </div>
+      }
+    }
+
+    @for (m of messages(); track $index) {
+      <div class="msg" [class.user]="m.role === 'user'" [class.ai]="m.role === 'ai'">
+        @if (m.role === 'user') {
+          <div class="bubble">{{ m.text }}</div>
+        } @else {
+          @if (m.text) {
+            <div class="bubble md" [innerHTML]="html(m.text)"></div>
+          }
+          @if (m.activity) {
+            <div class="activity"><span class="dots" aria-hidden="true"></span>{{ m.activity }}…</div>
+          }
+          @if (m.error; as err) {
+            <div class="chat-error" role="alert">
+              {{ err.message }}
+              @if (err.code === 'not-signed-in') {
+                <div class="dim">In a terminal: <code>claude</code>, then follow the sign-in steps.</div>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
+  </div>
+
+  <form class="compose" (ngSubmit)="send()">
+    <textarea
+      name="draft"
+      rows="3"
+      [(ngModel)]="draft"
+      (keydown)="onKeydown($event)"
+      [disabled]="status()?.available === false"
+      placeholder="Paste a job link or description, or ask anything…  (Enter to send, Shift+Enter for a new line)"
+      aria-label="Message"
+    ></textarea>
+    @if (busy()) {
+      <button type="button" (click)="stop()">Stop</button>
+    } @else {
+      <button type="submit" class="primary" [disabled]="!draft.trim() || status()?.available === false">Send</button>
+    }
+  </form>
+</aside>

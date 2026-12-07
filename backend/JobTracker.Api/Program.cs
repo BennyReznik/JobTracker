@@ -6,6 +6,8 @@ using JobTracker.Api.Data;
 using JobTracker.Api.Logging;
 using JobTracker.Api.Models;
 using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -59,6 +61,7 @@ builder.Services.AddSingleton(profileStore);
 builder.Services.AddSingleton(new ResumeStore(dataDir));
 var aiConnection = new AiConnection(dataDir);
 builder.Services.AddSingleton(aiConnection);
+builder.Services.AddSingleton(sp => new ClaudeCodeChat(dataDir, sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<ClaudeCodeChat>>()));
 
 // The connector for the user's own AI app, at /mcp (see Ai/McpConnector.cs).
 builder.Services.AddJobTrackerMcp().WithHttpTransport(o => o.Stateless = true);
@@ -275,6 +278,30 @@ api.MapDelete("/resume", (ResumeStore store) =>
     return Results.NoContent();
 });
 
+// ---- Chat window: the user's own Claude Code answers inside the page (see Ai/ClaudeCodeChat.cs) ----
+
+api.MapGet("/chat/status", (ClaudeCodeChat chat) =>
+    new ChatStatusDto(chat.FindProgram() is not null, inContainer));
+
+api.MapPost("/chat", async (ChatRequestDto input, HttpContext ctx, ClaudeCodeChat chat, IServer server) =>
+{
+    if (string.IsNullOrWhiteSpace(input.Message))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
+    // The reply streams back as server-sent events: text pieces, tools in use, then done or error.
+    ctx.Response.ContentType = "text/event-stream";
+    ctx.Response.Headers.CacheControl = "no-cache";
+    var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    async Task Emit(ChatEvent ev)
+    {
+        await ctx.Response.WriteAsync($"data: {JsonSerializer.Serialize<object>(ev, json)}\n\n", ctx.RequestAborted);
+        await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+    }
+    await chat.RunAsync(input.Message.Trim(), input.SessionId, ConnectorUrl(server), Emit, ctx.RequestAborted);
+});
+
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     var url = (app.Urls.FirstOrDefault() ?? DefaultUrl)
@@ -417,6 +444,18 @@ static void OpenInBrowser(string url)
     }
 }
 
+// The connector's address as seen from this computer, for the chat's Claude Code. In Docker that's the
+// container's own port (8080), not the one the browser uses.
+static string ConnectorUrl(IServer server)
+{
+    var address = server.Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault() ?? DefaultUrl;
+    address = address.Replace("://+", "://localhost").Replace("://*", "://localhost");
+    var uri = new UriBuilder(address);
+    if (uri.Host is "[::]" or "::" or "0.0.0.0") uri.Host = "localhost";
+    uri.Path = "/mcp";
+    return uri.Uri.ToString();
+}
+
 static bool IsTime(string? s) => TimeOnly.TryParseExact(s, "HH:mm", out _);
 
 
@@ -456,6 +495,8 @@ static int RunSetup(string[] args, string defaultUrl)
 record ProfileDto(string? Profile);
 record ResumeTextDto(string? FileName, string? Text);
 record AiStatusDto(bool Connected, DateTime? SinceUtc);
+record ChatStatusDto(bool Available, bool InContainer);
+record ChatRequestDto(string? Message, string? SessionId);
 
 // Lets the tests start the app (WebApplicationFactory<Program>).
 public partial class Program;
