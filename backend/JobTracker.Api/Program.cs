@@ -33,16 +33,27 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 var dataDir = AddDatabase(builder.Services, builder.Configuration);
 
 // Warnings and errors also go to data/logs (the console output stays as it is).
+// Not the Windows event log (on by default): it can fail while the program is closing after an error,
+// which turned a clear "can't start" message into a crash. The console and the log files are enough.
+builder.Logging.ClearProviders();
+builder.Logging.AddConsole();
 AddLogFiles(builder.Logging, dataDir);
 
 // Listen on http://localhost:5100 unless an address was given (--urls, ASPNETCORE_URLS, ...).
+// If 5100 is taken (Job Tracker in Docker, or another program), use the next free port.
 var addressConfigured =
     !string.IsNullOrEmpty(builder.Configuration["urls"]) ||
     !string.IsNullOrEmpty(builder.Configuration["http_ports"]) ||
     !string.IsNullOrEmpty(builder.Configuration["https_ports"]) ||
     builder.Configuration.GetSection("Kestrel:Endpoints").Exists();
+string? portNote = null;
 if (!addressConfigured)
-    builder.WebHost.UseUrls(DefaultUrl);
+{
+    var url = FirstFreeUrl(DefaultUrl);
+    if (url != DefaultUrl)
+        portNote = $"Port {new Uri(DefaultUrl).Port} is in use (by Job Tracker in Docker, another copy, or another program), so this one runs on port {new Uri(url).Port}.";
+    builder.WebHost.UseUrls(url);
+}
 
 // Run as a downloaded program (not in Docker, not during development):
 // print where it runs and open the browser.
@@ -310,9 +321,11 @@ app.Lifetime.ApplicationStarted.Register(() =>
         .Replace("://+", "://localhost")
         .Replace("://*", "://localhost");
     log.LogInformation("Job Tracker {Version} started at {Url}, data folder {DataDirectory}", AppInfo.Version, url, dataDir);
+    if (portNote is not null) log.LogInformation("{PortNote}", portNote);
     if (standalone)
     {
         Console.WriteLine();
+        if (portNote is not null) Console.WriteLine($"  {portNote}");
         Console.WriteLine($"  Job Tracker is running at {url}");
         Console.WriteLine($"  Your data is in {dataDir}");
         Console.WriteLine("  Close this window (or press Ctrl+C) to stop it.");
@@ -328,14 +341,14 @@ try
 }
 catch (IOException ex) when (ex.InnerException is AddressInUseException)
 {
-    log.LogCritical(ex, "Could not start: the address is already in use");
+    TryLog(() => log.LogCritical(ex, "Could not start: the address is already in use"));
     return StartFailed($"Could not start: {ex.Message}",
         "Job Tracker may already be running; if so, just open it in your browser.",
         "Otherwise start it on another port, for example:  JobTracker --urls http://localhost:5200");
 }
 catch (Exception ex)
 {
-    log.LogCritical(ex, "Job Tracker stopped because of an error");
+    TryLog(() => log.LogCritical(ex, "Job Tracker stopped because of an error"));
     return StartFailed($"Job Tracker stopped because of an error: {ex.Message}",
         $"Details are in {Path.Combine(dataDir, "logs")}.");
 }
@@ -407,9 +420,41 @@ static void AddLogFiles(ILoggingBuilder logging, string dataDir) =>
 static void LogCrashes(ILogger log)
 {
     AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-        log.LogCritical(e.ExceptionObject as Exception, "Unhandled error; the program is closing");
+        TryLog(() => log.LogCritical(e.ExceptionObject as Exception, "Unhandled error; the program is closing"));
     TaskScheduler.UnobservedTaskException += (_, e) =>
-        log.LogError(e.Exception, "Unhandled error in a background task");
+        TryLog(() => log.LogError(e.Exception, "Unhandled error in a background task"));
+}
+
+// Logging an error must never cause a second one (for example while the program is closing).
+static void TryLog(Action write)
+{
+    try { write(); }
+    catch { /* nothing more we can do; the message is still shown in the window */ }
+}
+
+// The default address, or the next free port after it (up to 20 tries) if something else uses it.
+static string FirstFreeUrl(string defaultUrl)
+{
+    var start = new Uri(defaultUrl).Port;
+    for (var port = start; port < start + 20; port++)
+        if (IsPortFree(port))
+            return new UriBuilder(defaultUrl) { Port = port }.Uri.ToString().TrimEnd('/');
+    return defaultUrl;   // all taken: try the default and explain if it fails
+}
+
+static bool IsPortFree(int port)
+{
+    try
+    {
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+        listener.Start();
+        listener.Stop();
+        return true;
+    }
+    catch (System.Net.Sockets.SocketException)
+    {
+        return false;
+    }
 }
 
 // The program can't start: say why in the window, and keep it open so the message can be read.
