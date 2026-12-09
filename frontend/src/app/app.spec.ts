@@ -1,16 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
-import { Job } from './jobs/job.model';
+import { Job, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { FakeJobService, job } from './jobs/testing';
 
 describe('App', () => {
   let api: FakeJobService;
 
-  async function start(jobs: Job[] = [], connected = true): Promise<App> {
+  async function start(jobs: Job[] = [], connected = true, update: Update | null = null): Promise<App> {
     api = new FakeJobService();
     api.jobs = jobs;
     api.connected = connected;
+    api.newRelease = update;
     TestBed.configureTestingModule({ imports: [App], providers: [{ provide: JobService, useValue: api }] });
     const fixture = TestBed.createComponent(App);
     await fixture.componentInstance.ngOnInit();
@@ -49,6 +50,39 @@ describe('App', () => {
       expect(app.visible().map((j) => j.company)).toEqual(['Northwind']);
       app.search.set('KUBERNETES');
       expect(app.visible().map((j) => j.company)).toEqual(['Contoso']);
+    });
+  });
+
+  describe('a new version', () => {
+    const update: Update = { version: '1.7.0', url: 'https://github.com/BennyReznik/JobTracker/releases/tag/v1.7.0', current: '1.6.3' };
+
+    /** Starts the page with GitHub answering `u`, and waits for the page to ask. */
+    async function startWithUpdate(u: Update | null): Promise<App> {
+      const app = await start([], true, u);
+      await vi.waitFor(() => expect(api.getUpdate).toHaveBeenCalled());
+      await vi.waitFor(() => expect(api.getUpdate.mock.results[0]?.type).toBe('return'));
+      await api.getUpdate.mock.results[0].value;
+      await Promise.resolve();
+      return app;
+    }
+
+    it('says a newer release is out', async () => {
+      const app = await startWithUpdate(update);
+      expect(app.update()).toEqual(update);
+    });
+
+    it('hides it with Later until the next release', async () => {
+      const app = await startWithUpdate(update);
+      app.updateLater();
+      expect(app.update()).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await startWithUpdate(update)).update()).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await startWithUpdate({ ...update, version: '1.8.0' })).update()?.version).toBe('1.8.0');
+    });
+
+    it('shows nothing when there is no newer release', async () => {
+      expect((await startWithUpdate(null)).update()).toBeNull();
     });
   });
 

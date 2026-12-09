@@ -36,6 +36,8 @@ var services = builder.Services;
 services.AddSingleton(env);
 services.AddJobTrackerDatabase(env.DataDirectory);
 services.AddPageWatch(builder.Configuration, env);
+// The downloaded program asks GitHub once whether a newer version is out (see Hosting/Updates.cs).
+services.AddSingleton(new Updates(new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, AppInfo.Version, ask: env.Standalone));
 var profileStore = new ProfileStore(env.DataDirectory);
 services.AddSingleton(profileStore);
 services.AddSingleton(new ResumeStore(env.DataDirectory));
@@ -93,6 +95,7 @@ api.MapProfileEndpoints();
 api.MapChatEndpoints();
 api.MapConnectorEndpoints();
 api.MapPresenceEndpoint();
+api.MapUpdateEndpoint();
 
 DesktopHost.AnnounceWhenStarted(app, env, portNote, log);
 return await DesktopHost.RunAsync(app, env, log);

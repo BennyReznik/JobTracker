@@ -19,14 +19,15 @@ public sealed record AppEnvironment(string DataDirectory, bool InContainer, bool
         !host.IsDevelopment() && !IsInContainer && config.GetValue("OpenBrowser", true));
 
     /// <summary>
-    /// data/ next to the program by default. Set DataDirectory (appsettings.json, environment variable or
-    /// --DataDirectory=...) to keep it elsewhere; a relative path is taken from the folder the program is started in.
+    /// Documents\JobTracker (~/JobTracker on Mac and Linux) by default, so every version finds it (see DataFolder).
+    /// Set DataDirectory (appsettings.json, environment variable or --DataDirectory=...) to keep it elsewhere; a
+    /// relative path is taken from the folder the program is started in. Docker and development set it.
     /// </summary>
     public static string DataDirectoryFrom(IConfiguration config)
     {
         var dataDir = config["DataDirectory"] is { Length: > 0 } configured
             ? Path.GetFullPath(configured)
-            : Path.Combine(AppContext.BaseDirectory, "data");
+            : DataFolder.Prepare();
         Directory.CreateDirectory(dataDir);
         return dataDir;
     }

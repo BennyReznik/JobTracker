@@ -104,3 +104,10 @@ export interface Resume {
   words?: number;
   text?: string;
 }
+
+/** A newer release than the one running: shown at the top of the page, with a link to download it. */
+export interface Update {
+  version: string;
+  url: string;
+  current: string;
+}

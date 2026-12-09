@@ -1,4 +1,4 @@
-import { Job, JobInput } from './job.model';
+import { Job, JobInput, Update } from './job.model';
 
 /** Test helpers shared by the specs. Not part of the app (nothing outside the specs imports this file). */
 
@@ -34,6 +34,8 @@ export class FakeJobService {
   getSettings = vi.fn(async () => ({ leaveFrom: '08:00', leaveTo: '09:00' }));
   saveSettings = vi.fn(async () => undefined);
   getAiStatus = vi.fn(async () => ({ connected: this.connected }));
+  newRelease: Update | null = null;
+  getUpdate = vi.fn(async () => this.newRelease);
   create = vi.fn(async (input: JobInput) => {
     this.saved.push(input);
     return { ...input, id: 'new', updatedUtc: '2026-12-06T10:00:00Z' } as Job;

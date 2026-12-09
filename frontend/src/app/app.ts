@@ -4,13 +4,14 @@ import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
 import { JobDialog } from './jobs/job-dialog';
 import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
-import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive } from './jobs/job.model';
+import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { Profile } from './profile/profile';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
 const CHAT_HINT_KEY = 'jobTracker.chatHint';
+const UPDATE_LATER_KEY = 'jobTracker.updateLater';
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -87,6 +88,7 @@ export class App implements OnInit {
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
       await this.checkAiStatus();
+      void this.checkForUpdate();
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     } finally {
@@ -164,6 +166,27 @@ export class App implements OnInit {
     } catch {
       // An older or unreachable backend: no hint.
     }
+  }
+
+  // ---- a new version ----
+
+  /** A newer release to tell the user about, until they choose "Later" for that version. */
+  readonly update = signal<Update | null>(null);
+
+  private async checkForUpdate(): Promise<void> {
+    try {
+      const update = await this.api.getUpdate();
+      if (update && localStorage.getItem(UPDATE_LATER_KEY) !== update.version) this.update.set(update);
+    } catch {
+      // An older backend or no connection: no notice.
+    }
+  }
+
+  /** "Later": hide the notice until the next release. */
+  updateLater(): void {
+    const update = this.update();
+    if (update) localStorage.setItem(UPDATE_LATER_KEY, update.version);
+    this.update.set(null);
   }
 
   /** Your AI app may have added or changed jobs while the page was open. */
