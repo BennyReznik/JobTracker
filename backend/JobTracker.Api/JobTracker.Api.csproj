@@ -8,7 +8,7 @@
     <!-- The program is called JobTracker (JobTracker.exe on Windows). -->
     <AssemblyName>JobTracker</AssemblyName>
     <!-- Shown in the log files and to AI apps. -->
-    <Version>1.6.3</Version>
+    <Version>1.7.0</Version>
     <!-- For the download builds: put the SQLite native library inside the single file too. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
