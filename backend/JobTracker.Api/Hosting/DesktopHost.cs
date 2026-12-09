@@ -80,12 +80,15 @@ public static class DesktopHost
                 .Replace("://*", "://localhost");
             log.LogInformation("Job Tracker {Version} started at {Url}, data folder {DataDirectory}", AppInfo.Version, url, env.DataDirectory);
             if (portNote is not null) log.LogInformation("{PortNote}", portNote);
+            if (DataFolder.CopiedFrom is { } from) log.LogInformation("Copied the data from an older copy of Job Tracker in {From}", from);
             if (env.Standalone)
             {
                 Console.WriteLine();
                 if (portNote is not null) Console.WriteLine($"  {portNote}");
                 Console.WriteLine($"  Job Tracker is running at {url}");
                 Console.WriteLine($"  Your data is in {env.DataDirectory}");
+                if (DataFolder.CopiedFrom is { } copied)
+                    Console.WriteLine($"  Your data from the older copy in {copied} was copied there. That copy is unchanged; you can delete it.");
                 Console.WriteLine(app.Services.GetRequiredService<PageWatch>().Enabled
                     ? "  It stops when you close it in the browser (or close this window, or press Ctrl+C)."
                     : "  Close this window (or press Ctrl+C) to stop it.");

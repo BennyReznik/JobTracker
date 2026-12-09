@@ -26,6 +26,8 @@ You don't need .NET, Node or Docker; everything is inside the download.
 - **macOS:** if it says the app "can't be opened", right-click (or Control-click) `JobTracker`, choose **Open**, then **Open** again. Or run this once in Terminal, in the unzipped folder: `xattr -dr com.apple.quarantine .`
 - **Linux:** if it won't start, run `chmod +x JobTracker` in the folder first.
 
+**Updating.** When a new version is out, the page says so at the top, with a link to download it. (Each time it starts, the downloaded program asks GitHub for the latest release; nothing about you or your jobs is sent. Offline, there is simply no notice.) To update, close Job Tracker, unzip the new version and start it: your jobs, profile and resume are already there, because they are kept outside the program's folder (see [Where your data lives](#where-your-data-lives)). You can then delete the old folder. If you set up Claude Desktop or Codex, which start the program themselves, click **Set it up for me** again on the Connect screen of the new version, so they use the new program. (For Codex, replace the old `[mcp_servers.job-tracker]` section with the one the screen shows.)
+
 **Another port.** If port 5100 is busy, start it with another one, for example
 `JobTracker --urls http://localhost:5200`.
 To stop it from opening the browser, start it with `--OpenBrowser=false`.
@@ -78,9 +80,9 @@ Apps that connect by address need Job Tracker to be running. Apps that start `Jo
 
 **What the AI can do.** The tools are `get_profile` (today's date and your "About you" text), `list_jobs`, `get_job`, `add_job` and `update_job`. There's no delete tool. Most AI apps ask before each change. The connector also tells the AI how to fill each field, so every app fills jobs the same way. Click **↻ Refresh** in the tracker to see what it changed.
 
-**About you.** On the Connect screen you can write a few lines about yourself, such as where you live and what you're looking for. The AI uses them for commute estimates and a short "fit" note. They're stored in `data/profile.json`.
+**About you.** On the Connect screen you can write a few lines about yourself, such as where you live and what you're looking for. The AI uses them for commute estimates and a short "fit" note. They're stored in `profile.json` in your data folder.
 
-**Privacy.** Job Tracker itself sends nothing anywhere. When you use an AI app, the job details it reads are sent to that app's provider, as with anything else you ask it.
+**Privacy.** Job Tracker itself sends nothing anywhere, except asking GitHub at start whether a new version is out (the downloaded program only). When you use an AI app, the job details it reads are sent to that app's provider, as with anything else you ask it.
 
 **With Docker**, the tracker can't change your AI app's settings, so copy them from the Connect screen. Apps that start a command use `npx -y mcp-remote http://localhost:5100/mcp` instead (needs Node.js), and the tracker must be running.
 
@@ -88,20 +90,23 @@ Apps that connect by address need Job Tracker to be running. Apps that start `Jo
 
 ## Where your data lives
 
-Everything is stored in one file: `data/jobs.db`, in the `data` folder next to the program.
-It's created on first run. While the program runs you may also see `jobs.db-wal` and `jobs.db-shm`; they're part of the database, so keep the three files together.
+The downloaded program keeps your data outside its own folder, so every version finds it: **Documents\JobTracker** on Windows and **~/JobTracker** on Mac and Linux. The window shows where when it starts. (With Docker it's the `data` folder next to `docker-compose.yml`.)
 
-- **Backup:** stop the program, then copy the `data` folder somewhere safe.
-- **Restore:** stop the program, put the backed-up `jobs.db` into `data/`, start it again.
-- **Upgrade to a new version:** unzip the new version, then copy your old `data` folder next to the new program.
+The jobs are in one file, `jobs.db`; the folder also holds `profile.json` and your resume. It's created on first run. While the program runs you may also see `jobs.db-wal` and `jobs.db-shm`; they're part of the database, so keep the three files together.
+
+- **Backup:** stop the program, then copy the data folder somewhere safe.
+- **Restore:** stop the program, put the backed-up `jobs.db` into the data folder, start it again.
+- **Upgrade to a new version:** close the program, unzip the new version and start it. Nothing to copy.
 - **Keep the data elsewhere:** start with `--DataDirectory=<folder>` (or set the `DataDirectory` environment variable).
-- **Delete all data:** stop the program and delete the `data` folder.
+- **Delete all data:** stop the program and delete the data folder.
+
+**Coming from version 1.6 or older**, which kept the data in a `data` folder next to the program? The first start of the new version looks for that folder nearby (next to it, in the folders around it and, on Windows, in Downloads, Desktop and Documents) and copies the newest one it finds. The old copy is left as it was. If it can't find it, close Job Tracker and copy the contents of the old `data` folder into the folder above yourself.
 
 The database tables are created automatically on first start.
 
 ## Log files (for reporting a problem)
 
-Warnings and errors are also written to `data/logs/`, one file per day (`jobtracker-2026-12-02.log`). Files older than 14 days are deleted automatically. Each file also notes when the program started and stopped, with its version.
+Warnings and errors are also written to the `logs` folder inside your data folder, one file per day (`jobtracker-2026-12-02.log`). Files older than 14 days are deleted automatically. Each file also notes when the program started and stopped, with its version.
 
 If something goes wrong, send the newest file in that folder along with your report. The logs hold error details only. They never contain your jobs or notes.
 With Docker the folder is `data/logs` in this folder; `docker compose logs` shows the same messages.

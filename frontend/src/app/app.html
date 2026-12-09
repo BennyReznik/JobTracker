@@ -48,6 +48,16 @@
   @if (error()) {
     <div class="error">{{ error() }}</div>
   }
+  @if (update(); as u) {
+    <div class="update" role="status">
+      <span>
+        Job Tracker {{ u.version }} is out (you have {{ u.current }}). Close Job Tracker, then unzip the new version and
+        start it: your jobs, profile and resume come with it.
+      </span>
+      <a [href]="u.url" target="_blank" rel="noopener">Download it ↗</a>
+      <button (click)="updateLater()">Later</button>
+    </div>
+  }
 
   <section class="stats">
     <button class="stat" [class.active]="filter() === 'all'" (click)="setFilter('all')">

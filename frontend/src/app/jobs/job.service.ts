@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Job, JobInput, Resume, Settings } from './job.model';
+import { Job, JobInput, Resume, Settings, Update } from './job.model';
 
 @Injectable({ providedIn: 'root' })
 export class JobService {
@@ -68,5 +68,12 @@ export class JobService {
 
   deleteResume(): Promise<void> {
     return firstValueFrom(this.http.delete<void>('/api/resume'));
+  }
+
+  /** A newer release on GitHub (the downloaded program asks once per start), or null. */
+  getUpdate(): Promise<Update | null> {
+    return firstValueFrom(this.http.get<Update>('/api/update', { observe: 'response' })).then((r) =>
+      r.status === 200 ? r.body : null,
+    );
   }
 }
