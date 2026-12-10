@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
@@ -14,6 +14,8 @@ const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
 const CHAT_HINT_KEY = 'jobTracker.chatHint';
 const UPDATE_LATER_KEY = 'jobTracker.updateLater';
+/** How often an open page asks for a newer release. */
+const UPDATE_CHECK_MS = 30 * 60 * 1000;
 const DATA_NOTICE_KEY = 'jobTracker.dataNotice';
 
 function loadSort(): JobSort {
@@ -35,6 +37,7 @@ function loadFilter(): JobFilter {
 })
 export class App implements OnInit {
   private readonly api = inject(JobService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly statuses = STATUSES;
   readonly sorts = SORTS;
@@ -92,6 +95,8 @@ export class App implements OnInit {
       this.leaveTo.set(settings.leaveTo);
       await this.checkAiStatus();
       void this.checkForUpdate();
+      const timer = setInterval(() => void this.checkForUpdate(), UPDATE_CHECK_MS);
+      this.destroyRef.onDestroy(() => clearInterval(timer));
       void this.checkDataNotice();
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
@@ -182,10 +187,17 @@ export class App implements OnInit {
   readonly standalone = signal(false);
   readonly settingsOpen = signal(false);
 
-  private async checkForUpdate(): Promise<void> {
+  /**
+   * Asks the program for a newer release: when the page opens and every 30 minutes while it stays open (the
+   * program asks GitHub at most every 6 hours, see Hosting/Updates.cs), so a page left open still hears of one.
+   * Not while an update is going, and the bar already shown for a version stays as it is.
+   */
+  async checkForUpdate(): Promise<void> {
+    if (this.updating()) return;
     try {
       const update = await this.api.getUpdate();
-      if (update && localStorage.getItem(UPDATE_LATER_KEY) !== update.version) this.update.set(update);
+      if (!update || localStorage.getItem(UPDATE_LATER_KEY) === update.version) return;
+      if (this.update()?.version !== update.version) this.update.set(update);
     } catch {
       // An older backend or no connection: no notice.
     }

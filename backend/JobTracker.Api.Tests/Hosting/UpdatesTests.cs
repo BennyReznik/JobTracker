@@ -64,6 +64,23 @@ public class UpdatesTests
     }
 
     [Fact]
+    public async Task A_program_left_running_asks_GitHub_again_after_6_hours_not_on_every_check()
+    {
+        var handler = new Answer(Release);
+        var now = new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc);
+        var updates = new Updates(new HttpClient(handler), "1.6.3", ask: true, clock: () => now);
+
+        Assert.Equal("1.7.0", (await updates.CheckAsync())?.Version);
+        now = now.AddHours(5);
+        await updates.CheckAsync();
+        Assert.Equal(1, handler.Calls);
+
+        now = now.AddHours(1);
+        Assert.Equal("1.7.0", (await updates.CheckAsync())?.Version);
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
     public async Task No_notice_when_GitHub_cannot_be_reached()
     {
         var updates = new Updates(new HttpClient(new Answer(null)), "1.6.3", ask: true);

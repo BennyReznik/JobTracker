@@ -10,12 +10,14 @@ namespace JobTracker.Api.Hosting;
 public record NewVersion(string Version, string Url, string? Download = null, string? Sha256 = null);
 
 /// <summary>
-/// For the downloaded program: asks GitHub once per start whether a newer release is out, so the page can say so.
+/// For the downloaded program: asks GitHub whether a newer release is out, so the page can say so: when the page
+/// first asks, and again when it asks 6 hours or more after that, so a program left running still hears of a release.
 /// Only GitHub's own address is asked, with nothing about you or your jobs. Offline or any error: no notice.
 /// Docker and development don't ask (they update another way).
 /// </summary>
-public class Updates(HttpClient http, string current, bool ask, string? rid = null)
+public class Updates(HttpClient http, string current, bool ask, string? rid = null, Func<DateTime>? clock = null)
 {
+    public static readonly TimeSpan CheckEvery = TimeSpan.FromHours(6);
     public const string LatestRelease = "https://api.github.com/repos/BennyReznik/JobTracker/releases/latest";
     public const string GitHub = "https://github.com/";
 
@@ -25,10 +27,20 @@ public class Updates(HttpClient http, string current, bool ask, string? rid = nu
     private static string Trusted => TestRelease is { } url ? new Uri(url).GetLeftPart(UriPartial.Authority) + "/" : GitHub;
 
     private readonly string _rid = rid ?? RuntimeInformation.RuntimeIdentifier;
+    private readonly Lock _gate = new();
     private Task<NewVersion?>? _check;
+    private DateTime _askedAt;
 
-    /// <summary>The newer release, or null. GitHub is asked only the first time.</summary>
-    public Task<NewVersion?> CheckAsync() => _check ??= AskAsync();
+    /// <summary>The newer release, or null. GitHub is asked the first time, then at most once every 6 hours.</summary>
+    public Task<NewVersion?> CheckAsync()
+    {
+        var now = (clock ?? (() => DateTime.UtcNow))();
+        lock (_gate)
+        {
+            if (_check is null || now - _askedAt >= CheckEvery) (_check, _askedAt) = (AskAsync(), now);
+            return _check;
+        }
+    }
 
     private async Task<NewVersion?> AskAsync()
     {
