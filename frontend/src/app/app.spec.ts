@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
-import { Job, Update } from './jobs/job.model';
+import { AppInfo, Job, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { FakeJobService, job } from './jobs/testing';
 
@@ -83,6 +83,41 @@ describe('App', () => {
 
     it('shows nothing when there is no newer release', async () => {
       expect((await startWithUpdate(null)).update()).toBeNull();
+    });
+  });
+
+  describe('where the data is kept (the downloaded program has no window)', () => {
+    async function startWith(info: Partial<AppInfo>): Promise<App> {
+      api = new FakeJobService();
+      api.appInfo = { name: 'JobTracker', standalone: true, dataDirectory: null, copiedFrom: null, ...info };
+      TestBed.configureTestingModule({ imports: [App], providers: [{ provide: JobService, useValue: api }] });
+      const app = TestBed.createComponent(App).componentInstance;
+      await app.ngOnInit();
+      await vi.waitFor(() => expect(api.getAppInfo).toHaveBeenCalled());
+      await api.getAppInfo.mock.results[0].value;
+      await Promise.resolve();
+      return app;
+    }
+
+    it('says where the data is once, until OK', async () => {
+      const app = await startWith({ dataDirectory: 'C:\\Users\\me\\Documents\\JobTracker' });
+      expect(app.dataNotice()).toContain('C:\\Users\\me\\Documents\\JobTracker');
+      app.dataNoticeOk();
+      expect(app.dataNotice()).toBeNull();
+      TestBed.resetTestingModule();
+      expect((await startWith({ dataDirectory: 'C:\\Users\\me\\Documents\\JobTracker' })).dataNotice()).toBeNull();
+    });
+
+    it('says when the data was copied from an older copy, even after OK', async () => {
+      const app = await startWith({ dataDirectory: 'D:\\data' });
+      app.dataNoticeOk();
+      TestBed.resetTestingModule();
+      const copied = await startWith({ dataDirectory: 'D:\\data', copiedFrom: 'C:\\Downloads\\JobTracker-win-x64' });
+      expect(copied.dataNotice()).toContain('older copy in C:\\Downloads\\JobTracker-win-x64');
+    });
+
+    it('says nothing in Docker or development', async () => {
+      expect((await startWith({ standalone: false })).dataNotice()).toBeNull();
     });
   });
 

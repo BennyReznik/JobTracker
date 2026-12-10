@@ -20,8 +20,8 @@ https://github.com/user-attachments/assets/394408e2-e588-407e-8303-877fc5397109
    - Mac with Intel chip: `JobTracker-osx-x64.tar.gz`
    - Linux: `JobTracker-linux-x64.tar.gz`
 2. Unzip it into any folder (for example Documents). On a Mac, double-click the `.tar.gz` file to extract it.
-3. Run `JobTracker` (`JobTracker.exe` on Windows). A window opens, and the tracker opens in your browser at http://localhost:5100.
-4. It stops by itself about 10 seconds after you close Job Tracker in the browser (a reload is fine). You can also close that window or press Ctrl+C in it. To keep it running with no page open, start it with `--StopWhenClosed=false`.
+3. Run `JobTracker` (`JobTracker.exe` on Windows). The tracker opens in your browser at http://localhost:5100 (on Windows no other window opens; starting it again while it runs just opens its page).
+4. It stops by itself about 10 seconds after you close Job Tracker in the browser (a reload is fine). To keep it running with no page open, start it with `--StopWhenClosed=false`; then a window opens on Windows, and closing it (or Ctrl+C) stops Job Tracker.
 
 You don't need .NET, Node or Docker; everything is inside the download.
 
@@ -95,7 +95,7 @@ Apps that connect by address need Job Tracker to be running. Apps that start `Jo
 
 ## Where your data lives
 
-The downloaded program keeps your data outside its own folder, so every version finds it: **Documents\JobTracker** on Windows and **~/JobTracker** on Mac and Linux. The window shows where when it starts. (With Docker it's the `data` folder next to `docker-compose.yml`.)
+The downloaded program keeps your data outside its own folder, so every version finds it: **Documents\JobTracker** on Windows and **~/JobTracker** on Mac and Linux. The page says where the first time it opens. (With Docker it's the `data` folder next to `docker-compose.yml`.)
 
 The jobs are in one file, `jobs.db`; the folder also holds `profile.json` and your resume. It's created on first run. While the program runs you may also see `jobs.db-wal` and `jobs.db-shm`; they're part of the database, so keep the three files together.
 

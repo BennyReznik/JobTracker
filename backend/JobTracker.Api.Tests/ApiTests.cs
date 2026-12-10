@@ -34,6 +34,13 @@ public class ApiTests : IAsyncLifetime
     };
 
     [Fact]
+    public async Task Says_it_is_Job_Tracker_so_a_second_copy_can_open_it()
+    {
+        var app = await _http.GetFromJsonAsync<JsonObject>("/api/app");
+        Assert.Equal("JobTracker", (string?)app!["name"]);
+    }
+
+    [Fact]
     public async Task Starts_with_no_jobs_and_default_settings()
     {
         Assert.Equal("[]", await _http.GetStringAsync("/api/jobs"));

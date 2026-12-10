@@ -1,4 +1,4 @@
-import { Job, JobInput, Update } from './job.model';
+import { AppInfo, Job, JobInput, Update } from './job.model';
 
 /** Test helpers shared by the specs. Not part of the app (nothing outside the specs imports this file). */
 
@@ -36,6 +36,8 @@ export class FakeJobService {
   getAiStatus = vi.fn(async () => ({ connected: this.connected }));
   newRelease: Update | null = null;
   getUpdate = vi.fn(async () => this.newRelease);
+  appInfo: AppInfo = { name: 'JobTracker', standalone: false, dataDirectory: null, copiedFrom: null };
+  getAppInfo = vi.fn(async () => this.appInfo);
   create = vi.fn(async (input: JobInput) => {
     this.saved.push(input);
     return { ...input, id: 'new', updatedUtc: '2026-12-06T10:00:00Z' } as Job;

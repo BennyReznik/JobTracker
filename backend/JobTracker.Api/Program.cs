@@ -19,6 +19,9 @@ using JobTracker.Api.Profile;
 
 if (args is ["mcp", ..])
     return await McpCommand.RunAsync(args[1..]);
+// The downloaded Windows program has no console window (see Hosting/DesktopWindow.cs). Started from a terminal it
+// writes there; options that keep it running with no page to close get a window, so it can be stopped.
+DesktopWindow.Init(keepWindow: args is not ["setup", ..] && DesktopHost.KeepsRunningWithoutPage(args));
 if (args is ["setup", ..])
     return SetupCommand.Run(args[1..]);
 
@@ -29,6 +32,9 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions
     ContentRootPath = AppContext.BaseDirectory,
 });
 var env = AppEnvironment.From(builder.Configuration, builder.Environment);
+// Started again (say, a second double-click) while it's running with the same data: open that one instead.
+if (env.Standalone && DesktopHost.OpenIfRunning(builder, env))
+    return 0;
 DesktopHost.AddLogging(builder.Logging, env.DataDirectory);
 var portNote = DesktopHost.ChooseAddress(builder);
 
@@ -87,6 +93,15 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+// Which app this is and where its data is, so a second copy can open this one (DesktopHost.OpenIfRunning); and for
+// the downloaded program, whether the data was copied from an older copy. The page says that once, as there's no window.
+app.MapGet("/api/app", () => new
+{
+    name = "JobTracker",
+    standalone = env.Standalone,
+    dataDirectory = env.Standalone ? env.DataDirectory : null,
+    copiedFrom = env.Standalone ? DataFolder.CopiedFrom : null,
+});
 app.MapMcp("/mcp");
 
 var api = app.MapGroup("/api");

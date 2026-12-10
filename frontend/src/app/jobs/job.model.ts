@@ -111,3 +111,11 @@ export interface Update {
   url: string;
   current: string;
 }
+
+/** Which app answers, and for the downloaded program where its data is and whether it was copied from an older copy. */
+export interface AppInfo {
+  name: string;
+  standalone: boolean;
+  dataDirectory: string | null;
+  copiedFrom: string | null;
+}
