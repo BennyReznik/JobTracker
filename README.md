@@ -4,9 +4,13 @@ Keep track of the jobs you apply to: status, next steps, notes, and how long the
 A small C# (.NET 10) program with an Angular web page and a local SQLite database.
 Everything stays on your computer.
 
-▶️ **[Watch the video guide here](https://github.com/user-attachments/assets/394408e2-e588-407e-8303-877fc5397109)** (3 minutes): downloading and starting it (including the Windows
-warning), the job list, your profile and resume, pasting a job in the chat and asking "Should I apply?", adding and
-updating jobs yourself, commute times, and connecting another AI app.
+**Free and open source (MIT) · Windows, Mac and Linux · nothing to install · [Download](../../releases/latest)**
+
+The video guide (3 minutes): downloading and starting it (including the Windows warning), the job list, your profile
+and resume, pasting a job in the chat and asking "Should I apply?", adding and updating jobs yourself, commute times,
+and connecting another AI app.
+
+https://github.com/user-attachments/assets/394408e2-e588-407e-8303-877fc5397109
 
 ## Download and run (no install needed)
 
@@ -15,7 +19,7 @@ updating jobs yourself, commute times, and connecting another AI app.
    - Mac with Apple chip (M1 or later): `JobTracker-osx-arm64.tar.gz`
    - Mac with Intel chip: `JobTracker-osx-x64.tar.gz`
    - Linux: `JobTracker-linux-x64.tar.gz`
-2. Unzip it into any folder (for example Documents).
+2. Unzip it into any folder (for example Documents). On a Mac, double-click the `.tar.gz` file to extract it.
 3. Run `JobTracker` (`JobTracker.exe` on Windows). A window opens, and the tracker opens in your browser at http://localhost:5100.
 4. It stops by itself about 10 seconds after you close Job Tracker in the browser (a reload is fine). You can also close that window or press Ctrl+C in it. To keep it running with no page open, start it with `--StopWhenClosed=false`.
 
@@ -23,7 +27,7 @@ You don't need .NET, Node or Docker; everything is inside the download.
 
 **First run warnings.** The program is not signed, so your computer may warn you:
 - **Windows:** if SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
-- **macOS:** if it says the app "can't be opened", right-click (or Control-click) `JobTracker`, choose **Open**, then **Open** again. Or run this once in Terminal, in the unzipped folder: `xattr -dr com.apple.quarantine .`
+- **macOS:** if it says the app "can't be opened", go to **System Settings → Privacy & Security**, scroll down and choose **Open Anyway**, then start `JobTracker` again. Or run this once in Terminal, in the extracted folder: `xattr -dr com.apple.quarantine .`
 - **Linux:** if it won't start, run `chmod +x JobTracker` in the folder first.
 
 **Updating.** When a new version is out, the page says so at the top, with a link to download it. (Each time it starts, the downloaded program asks GitHub for the latest release; nothing about you or your jobs is sent. Offline, there is simply no notice.) To update, close Job Tracker, unzip the new version and start it: your jobs, profile and resume are already there, because they are kept outside the program's folder (see [Where your data lives](#where-your-data-lives)). You can then delete the old folder. If you set up Claude Desktop or Codex, which start the program themselves, click **Set it up for me** again on the Connect screen of the new version, so they use the new program. (For Codex, replace the old `[mcp_servers.job-tracker]` section with the one the screen shows.)
@@ -42,6 +46,9 @@ Pick the AI at the top of the chat. It needs one of these installed on the same 
 |---|---|---|
 | Claude Code | [claude.com/claude-code](https://claude.com/claude-code) | `claude`, then follow the sign-in steps |
 | GitHub Copilot | `winget install GitHub.Copilot`, `brew install copilot-cli` or `npm install -g @github/copilot` | `copilot login` (needs a Copilot plan) |
+
+Each AI tool works with its own account: Claude Code needs a paid Claude plan, and GitHub Copilot needs a Copilot
+plan. **The AI is optional:** without it you add and update jobs yourself, and everything else works the same.
 
 An AI that isn't installed is greyed out; click it to see how to set it up, then click **Check again**. The chat isn't available when Job Tracker runs in Docker; connect your own AI app instead (below).
 
@@ -86,8 +93,6 @@ Apps that connect by address need Job Tracker to be running. Apps that start `Jo
 
 **With Docker**, the tracker can't change your AI app's settings, so copy them from the Connect screen. Apps that start a command use `npx -y mcp-remote http://localhost:5100/mcp` instead (needs Node.js), and the tracker must be running.
 
-**Upgrading from 1.1:** the built-in ✨ Assistant chat, which needed a Claude API key, has been removed. On first start, Job Tracker deletes the old `data/ai-settings.json`, which held any saved key, and keeps your "About you" text.
-
 ## Where your data lives
 
 The downloaded program keeps your data outside its own folder, so every version finds it: **Documents\JobTracker** on Windows and **~/JobTracker** on Mac and Linux. The window shows where when it starts. (With Docker it's the `data` folder next to `docker-compose.yml`.)
@@ -100,9 +105,7 @@ The jobs are in one file, `jobs.db`; the folder also holds `profile.json` and yo
 - **Keep the data elsewhere:** start with `--DataDirectory=<folder>` (or set the `DataDirectory` environment variable).
 - **Delete all data:** stop the program and delete the data folder.
 
-**Coming from version 1.6 or older**, which kept the data in a `data` folder next to the program? The first start of the new version looks for that folder nearby (next to it, in the folders around it and, on Windows, in Downloads, Desktop and Documents) and copies the newest one it finds. The old copy is left as it was. If it can't find it, close Job Tracker and copy the contents of the old `data` folder into the folder above yourself.
-
-The database tables are created automatically on first start.
+The database tables are created automatically on first start. Upgrading from an old version? See [Coming from an older version](#coming-from-an-older-version).
 
 ## Log files (for reporting a problem)
 
@@ -123,6 +126,11 @@ Open http://localhost:5100. The database is `data/jobs.db` in this folder. Docke
 To stop it, run `docker compose down`. Your data is kept.
 
 The container's clock is UTC unless you set your time zone. Otherwise, your AI app may get the wrong "today" near midnight. Create a file named `.env` next to `docker-compose.yml` containing one line, for example `TZ=Europe/London`, and run `docker compose up -d` again.
+
+## Coming from an older version
+
+- **1.6 or older** kept the data in a `data` folder next to the program. The first start of the new version looks for that folder nearby (next to it, in the folders around it and, on Windows, in Downloads, Desktop and Documents) and copies the newest one it finds. The old copy is left as it was. If it can't find it, close Job Tracker and copy the contents of the old `data` folder into the [data folder](#where-your-data-lives) yourself.
+- **1.1:** the built-in ✨ Assistant chat, which needed a Claude API key, has been removed. On first start, Job Tracker deletes the old `data/ai-settings.json`, which held any saved key, and keeps your "About you" text.
 
 ## Build the downloads yourself
 
