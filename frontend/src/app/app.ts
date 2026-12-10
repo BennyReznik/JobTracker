@@ -12,6 +12,7 @@ const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
 const CHAT_HINT_KEY = 'jobTracker.chatHint';
 const UPDATE_LATER_KEY = 'jobTracker.updateLater';
+const DATA_NOTICE_KEY = 'jobTracker.dataNotice';
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -89,6 +90,7 @@ export class App implements OnInit {
       this.leaveTo.set(settings.leaveTo);
       await this.checkAiStatus();
       void this.checkForUpdate();
+      void this.checkDataNotice();
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     } finally {
@@ -180,6 +182,35 @@ export class App implements OnInit {
     } catch {
       // An older backend or no connection: no notice.
     }
+  }
+
+  // ---- where the data is (the downloaded program has no window to say so) ----
+
+  /** Said once: where the data is kept, or that it was copied from an older copy of Job Tracker. */
+  readonly dataNotice = signal<string | null>(null);
+  private dataNoticeSeen = '';
+
+  private async checkDataNotice(): Promise<void> {
+    try {
+      const info = await this.api.getAppInfo();
+      if (!info.dataDirectory) return;
+      const seen = info.copiedFrom ? `copied:${info.copiedFrom}` : info.dataDirectory;
+      if (localStorage.getItem(DATA_NOTICE_KEY) === seen) return;
+      this.dataNoticeSeen = seen;
+      this.dataNotice.set(
+        info.copiedFrom
+          ? `Your data from the older copy in ${info.copiedFrom} was copied to ${info.dataDirectory}. That copy is unchanged; you can delete it.`
+          : `Your jobs, profile and resume are kept in ${info.dataDirectory}. New versions find them there, so updating keeps them.`,
+      );
+    } catch {
+      // An older backend or no connection: no notice.
+    }
+  }
+
+  /** "OK": don't say it again (until data is copied from an older copy). */
+  dataNoticeOk(): void {
+    localStorage.setItem(DATA_NOTICE_KEY, this.dataNoticeSeen);
+    this.dataNotice.set(null);
   }
 
   /** "Later": hide the notice until the next release. */

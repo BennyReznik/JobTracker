@@ -11,6 +11,8 @@
     <Version>1.7.0</Version>
     <!-- For the download builds: put the SQLite native library inside the single file too. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- The downloaded Windows program opens no console window, only the browser (see Hosting/DesktopWindow.cs). -->
+    <OutputType Condition="$(RuntimeIdentifier.StartsWith('win'))">WinExe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>

@@ -238,7 +238,7 @@ public static class AiToolSetup
         {
             try
             {
-                var psi = new ProcessStartInfo(f) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+                var psi = new ProcessStartInfo(f) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
                 foreach (var arg in a) psi.ArgumentList.Add(arg);
                 using var p = Process.Start(psi)!;
                 var stdout = p.StandardOutput.ReadToEndAsync();

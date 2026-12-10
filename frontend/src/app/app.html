@@ -48,6 +48,12 @@
   @if (error()) {
     <div class="error">{{ error() }}</div>
   }
+  @if (dataNotice(); as notice) {
+    <div class="update" role="status">
+      <span>{{ notice }}</span>
+      <button (click)="dataNoticeOk()">OK</button>
+    </div>
+  }
   @if (update(); as u) {
     <div class="update" role="status">
       <span>

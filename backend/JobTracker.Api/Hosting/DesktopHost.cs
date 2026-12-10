@@ -45,6 +45,38 @@ public static class DesktopHost
         catch { /* nothing more we can do; the message is still shown in the window */ }
     }
 
+    /// <summary>Whether the options keep it running with no page to close (--StopWhenClosed=false, --OpenBrowser=false).</summary>
+    public static bool KeepsRunningWithoutPage(string[] args)
+    {
+        var options = string.Join("=", args).Replace("--", "").ToLowerInvariant();
+        return options.Contains("stopwhenclosed=false") || options.Contains("openbrowser=false");
+    }
+
+    /// <summary>
+    /// If Job Tracker already runs at the default address with the same data folder (started earlier, say by a first
+    /// double-click), open it in the browser and return true, so this copy can end. Not when an address was given.
+    /// </summary>
+    public static bool OpenIfRunning(WebApplicationBuilder builder, AppEnvironment env)
+    {
+        if (!string.IsNullOrEmpty(builder.Configuration["urls"]) || IsPortFree(new Uri(AppEnvironment.DefaultUrl).Port)) return false;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var json = http.GetStringAsync($"{AppEnvironment.DefaultUrl}/api/app").GetAwaiter().GetResult();
+            var app = System.Text.Json.Nodes.JsonNode.Parse(json);
+            if (app?["name"]?.GetValue<string>() != "JobTracker" || app["dataDirectory"]?.GetValue<string>() is not { } data
+                || !string.Equals(Path.GetFullPath(data), Path.GetFullPath(env.DataDirectory), StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            return false;
+        }
+        Console.WriteLine($"  Job Tracker is already running at {AppEnvironment.DefaultUrl}, so it opens there.");
+        OpenInBrowser(AppEnvironment.DefaultUrl);
+        return true;
+    }
+
     /// <summary>
     /// Listen on http://localhost:5100 unless an address was given (--urls, ASPNETCORE_URLS, ...).
     /// If 5100 is taken (Job Tracker in Docker, or another program), use the next free port.
@@ -90,7 +122,7 @@ public static class DesktopHost
                 if (DataFolder.CopiedFrom is { } copied)
                     Console.WriteLine($"  Your data from the older copy in {copied} was copied there. That copy is unchanged; you can delete it.");
                 Console.WriteLine(app.Services.GetRequiredService<PageWatch>().Enabled
-                    ? "  It stops when you close it in the browser (or close this window, or press Ctrl+C)."
+                    ? "  It stops when you close it in the browser."
                     : "  Close this window (or press Ctrl+C) to stop it.");
                 Console.WriteLine();
                 OpenInBrowser(url);
@@ -122,18 +154,16 @@ public static class DesktopHost
         }
     }
 
-    /// <summary>The program can't start: say why in the window, and keep it open so the message can be read.</summary>
+    /// <summary>
+    /// The program can't start: say why, in its window or terminal (kept open until read), or in a message box when
+    /// there's neither (the downloaded Windows program, see DesktopWindow.cs). In Docker it's just written to the log.
+    /// </summary>
     public static int StartFailed(params string[] lines)
     {
-        Console.Error.WriteLine();
-        foreach (var line in lines)
-            Console.Error.WriteLine($"  {line}");
-        Console.Error.WriteLine();
-        if (!Console.IsInputRedirected && !AppEnvironment.IsInContainer)
-        {
-            Console.Error.WriteLine("  Press Enter to close this window.");
-            Console.ReadLine();
-        }
+        if (AppEnvironment.IsInContainer)
+            foreach (var line in lines) Console.Error.WriteLine($"  {line}");
+        else
+            DesktopWindow.Tell(string.Join(Environment.NewLine, lines));
         return 1;
     }
 
@@ -147,7 +177,7 @@ public static class DesktopHost
         return defaultUrl;   // all taken: try the default and explain if it fails
     }
 
-    private static bool IsPortFree(int port)
+    public static bool IsPortFree(int port)
     {
         try
         {
@@ -162,7 +192,7 @@ public static class DesktopHost
         }
     }
 
-    private static void OpenInBrowser(string url)
+    public static void OpenInBrowser(string url)
     {
         try
         {
