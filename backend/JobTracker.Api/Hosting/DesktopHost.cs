@@ -55,10 +55,14 @@ public static class DesktopHost
     /// <summary>
     /// If Job Tracker already runs at the default address with the same data folder (started earlier, say by a first
     /// double-click), open it in the browser and return true, so this copy can end. Not when an address was given.
+    /// When the running one is an older version (say, after unzipping a new one by hand), it is asked to stop and this
+    /// one takes its place (false); versions up to 1.7 can't be asked, so the window says to close that one first.
     /// </summary>
     public static bool OpenIfRunning(WebApplicationBuilder builder, AppEnvironment env)
     {
         if (!string.IsNullOrEmpty(builder.Configuration["urls"]) || IsPortFree(new Uri(AppEnvironment.DefaultUrl).Port)) return false;
+        string? theirVersion;
+        int? pid;
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
@@ -67,14 +71,44 @@ public static class DesktopHost
             if (app?["name"]?.GetValue<string>() != "JobTracker" || app["dataDirectory"]?.GetValue<string>() is not { } data
                 || !string.Equals(Path.GetFullPath(data), Path.GetFullPath(env.DataDirectory), StringComparison.OrdinalIgnoreCase))
                 return false;
+            theirVersion = app["version"]?.GetValue<string>();
+            pid = app["pid"]?.GetValue<int?>();
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException
+                                      or FormatException)
         {
             return false;
+        }
+        Version.TryParse(AppInfo.Version, out var ours);
+        if (ours is not null && Version.TryParse(theirVersion, out var theirs) && Updates.Normal(theirs) < Updates.Normal(ours)
+            && pid is { } running && AskToStop(AppEnvironment.DefaultUrl))
+        {
+            Console.WriteLine($"  Job Tracker {theirVersion} was running, so it stops and this version takes its place.");
+            Updater.WaitForExit(running, TimeSpan.FromSeconds(15));
+            return false;
+        }
+        if (theirVersion is null && ours is not null && Updates.Normal(ours) > new Version(1, 7, 0))
+        {
+            DesktopWindow.Tell("""
+                An older version of Job Tracker is still running. Close it in the browser, wait 10 seconds,
+                then start this version again. Your jobs, profile and resume are kept.
+                """);
+            return true;
         }
         Console.WriteLine($"  Job Tracker is already running at {AppEnvironment.DefaultUrl}, so it opens there.");
         OpenInBrowser(AppEnvironment.DefaultUrl);
         return true;
+    }
+
+    /// <summary>Asks the Job Tracker at the address to stop (see /api/app/stop).</summary>
+    private static bool AskToStop(string url)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            return http.PostAsync($"{url}/api/app/stop", null).GetAwaiter().GetResult().IsSuccessStatusCode;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return false; }
     }
 
     /// <summary>
@@ -100,9 +134,25 @@ public static class DesktopHost
             : $"Port {new Uri(defaultUrl).Port} is in use (by Job Tracker in Docker, another copy, or another program), so this one runs on port {new Uri(url).Port}.";
     }
 
-    /// <summary>Once started: log where it runs and, for the downloaded program, say so in the window and open the browser.</summary>
-    public static void AnnounceWhenStarted(WebApplication app, AppEnvironment env, string? portNote, ILogger log)
+    /// <summary>
+    /// Once started: log where it runs and, for the downloaded program, say so in the window and open the browser.
+    /// After an in-app update the open page reloads into this version, so it opens a page only if none has come within
+    /// 15 seconds; then it removes the old version's folder if the update said so (see Updater.RemoveOld).
+    /// </summary>
+    public static void AnnounceWhenStarted(WebApplication app, AppEnvironment env, string? portNote, ILogger log, HandOver handOver)
     {
+        if (env.Standalone && handOver.UpdatedFrom is { } from)
+        {
+            log.LogInformation("Updated to {Version} from {From}", AppInfo.Version, from);
+            Updater.Done = new(from, handOver.RemoveOld ? null : $"The old version is still in {from}. You can delete it.");
+            if (handOver.RemoveOld)
+                app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() =>
+                {
+                    var message = Updater.RemoveOld(from, Updater.AppFolder, env.DataDirectory);
+                    log.LogInformation("Updated from {From}: {Message}", from, message);
+                    Updater.Done = new(from, message);
+                }));
+        }
         app.Lifetime.ApplicationStarted.Register(() =>
         {
             var url = (app.Urls.FirstOrDefault() ?? AppEnvironment.DefaultUrl)
@@ -125,7 +175,9 @@ public static class DesktopHost
                     ? "  It stops when you close it in the browser."
                     : "  Close this window (or press Ctrl+C) to stop it.");
                 Console.WriteLine();
-                OpenInBrowser(url);
+                var watch = app.Services.GetRequiredService<PageWatch>();
+                if (handOver.UpdatedFrom is null) OpenInBrowser(url);
+                else _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => { if (!watch.AnyOpened) OpenInBrowser(url); });
             }
         });
         app.Lifetime.ApplicationStopped.Register(() => log.LogInformation("Job Tracker {Version} stopped", AppInfo.Version));

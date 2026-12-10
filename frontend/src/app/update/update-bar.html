@@ -1,0 +1,29 @@
+@let u = update();
+<div class="update" role="status">
+  <span>
+    @if (message(); as m) {
+      {{ m }}
+    } @else {
+      Job Tracker {{ u.version }} is out (you have {{ u.current }}).
+      @if (u.canInstall) {
+        Updating takes about a minute, and your jobs, profile and resume come with you.
+      } @else {
+        Close Job Tracker, then unzip the new version and start it: your jobs, profile and resume come with it.
+      }
+    }
+  </span>
+  @if (u.canInstall) {
+    <button class="primary" (click)="updateNow()" [disabled]="busy()">{{ failed() ? 'Try again' : 'Update now' }}</button>
+    <button class="link" (click)="openSettings.emit()" [disabled]="busy()">Where it goes</button>
+  }
+  @if (!u.canInstall || failed()) {
+    <!-- The file for this computer downloads straight away; without one, the link opens the release page. -->
+    @if (u.download) {
+      <a [href]="u.download">{{ u.canInstall ? 'Download it yourself' : 'Download it' }}</a>
+      <a [href]="u.url" target="_blank" rel="noopener">What's new ↗</a>
+    } @else {
+      <a [href]="u.url" target="_blank" rel="noopener">Download it ↗</a>
+    }
+  }
+  <button (click)="later.emit()" [disabled]="busy()">Later</button>
+</div>

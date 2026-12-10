@@ -7,6 +7,8 @@ import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-di
 import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { Profile } from './profile/profile';
+import { UpdateBar } from './update/update-bar';
+import { UpdateSettings } from './update/update-settings';
 
 const FILTER_KEY = 'jobTracker.filter';
 const SORT_KEY = 'jobTracker.sort';
@@ -27,7 +29,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile, Chat, JobDialog],
+  imports: [FormsModule, ConnectAi, Profile, Chat, JobDialog, UpdateBar, UpdateSettings],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -174,6 +176,11 @@ export class App implements OnInit {
 
   /** A newer release to tell the user about, until they choose "Later" for that version. */
   readonly update = signal<Update | null>(null);
+  /** "Update now" is going: this version stops on the way, which isn't "Job Tracker has stopped". */
+  readonly updating = signal(false);
+  /** The downloaded program: it has Settings (where updates go). */
+  readonly standalone = signal(false);
+  readonly settingsOpen = signal(false);
 
   private async checkForUpdate(): Promise<void> {
     try {
@@ -186,21 +193,35 @@ export class App implements OnInit {
 
   // ---- where the data is (the downloaded program has no window to say so) ----
 
-  /** Said once: where the data is kept, or that it was copied from an older copy of Job Tracker. */
+  /**
+   * Said once: where the data is kept, that it was copied from an older copy of Job Tracker, or after an update,
+   * what happened to the old version's folder.
+   */
   readonly dataNotice = signal<string | null>(null);
   private dataNoticeSeen = '';
+  /** Milliseconds between asking whether the old folder is removed yet, right after an update; shorter in the tests. */
+  removalPollMs = 1000;
 
   private async checkDataNotice(): Promise<void> {
     try {
-      const info = await this.api.getAppInfo();
-      if (!info.dataDirectory) return;
-      const seen = info.copiedFrom ? `copied:${info.copiedFrom}` : info.dataDirectory;
+      let info = await this.api.getAppInfo();
+      this.standalone.set(info.standalone);
+      const dataDirectory = info.dataDirectory;
+      if (!dataDirectory) return;
+      // Right after an update the new version is still removing the old folder: wait for what happened, up to 30 s.
+      for (let i = 0; info.updated && !info.updated.message && i < 30; i++) {
+        await new Promise((done) => setTimeout(done, this.removalPollMs));
+        info = await this.api.getAppInfo().catch(() => info);
+      }
+      const seen = info.updated ? `updated:${info.version}` : info.copiedFrom ? `copied:${info.copiedFrom}` : dataDirectory;
       if (localStorage.getItem(DATA_NOTICE_KEY) === seen) return;
       this.dataNoticeSeen = seen;
       this.dataNotice.set(
-        info.copiedFrom
-          ? `Your data from the older copy in ${info.copiedFrom} was copied to ${info.dataDirectory}. That copy is unchanged; you can delete it.`
-          : `Your jobs, profile and resume are kept in ${info.dataDirectory}. New versions find them there, so updating keeps them.`,
+        info.updated
+          ? `You're now on Job Tracker ${info.version}, with all your jobs, profile and resume. ${info.updated.message ?? ''}`.trim()
+          : info.copiedFrom
+            ? `Your data from the older copy in ${info.copiedFrom} was copied to ${dataDirectory}. That copy is unchanged; you can delete it.`
+            : `Your jobs, profile and resume are kept in ${dataDirectory}. New versions find them there, so updating keeps them.`,
       );
     } catch {
       // An older backend or no connection: no notice.

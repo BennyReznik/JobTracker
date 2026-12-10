@@ -25,6 +25,9 @@
         </div>
       }
     </span>
+    @if (standalone()) {
+      <button (click)="settingsOpen.set(true)" title="Where updates go, and where your data is kept">⚙ Settings</button>
+    }
     <button class="primary" (click)="openNew()">+ Add job</button>
   </div>
 </header>
@@ -41,8 +44,12 @@
   <app-profile (close)="profileOpen.set(false)" />
 }
 
+@if (settingsOpen()) {
+  <app-update-settings (close)="settingsOpen.set(false)" />
+}
+
 <main>
-  @if (stopped()) {
+  @if (stopped() && !updating()) {
     <div class="error" role="alert">Job Tracker has stopped. Start it again to keep working; this page reconnects by itself.</div>
   }
   @if (error()) {
@@ -55,14 +62,7 @@
     </div>
   }
   @if (update(); as u) {
-    <div class="update" role="status">
-      <span>
-        Job Tracker {{ u.version }} is out (you have {{ u.current }}). Close Job Tracker, then unzip the new version and
-        start it: your jobs, profile and resume come with it.
-      </span>
-      <a [href]="u.url" target="_blank" rel="noopener">Download it ↗</a>
-      <button (click)="updateLater()">Later</button>
-    </div>
+    <app-update-bar [update]="u" (later)="updateLater()" (openSettings)="settingsOpen.set(true)" (updating)="updating.set($event)" />
   }
 
   <section class="stats">
