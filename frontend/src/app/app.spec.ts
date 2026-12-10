@@ -84,6 +84,24 @@ describe('App', () => {
     it('shows nothing when there is no newer release', async () => {
       expect((await startWithUpdate(null)).update()).toBeNull();
     });
+
+    it('asks again later, so a page left open hears of a release, but not while updating', async () => {
+      const app = await startWithUpdate(null);
+      api.newRelease = update;
+      app.updating.set(true);
+      await app.checkForUpdate();
+      expect(app.update()).toBeNull();
+
+      app.updating.set(false);
+      await app.checkForUpdate();
+      expect(app.update()).toEqual(update);
+
+      // The same version again keeps the bar as it is.
+      const shown = app.update();
+      api.newRelease = { ...update };
+      await app.checkForUpdate();
+      expect(app.update()).toBe(shown);
+    });
   });
 
   describe('where the data is kept (the downloaded program has no window)', () => {
