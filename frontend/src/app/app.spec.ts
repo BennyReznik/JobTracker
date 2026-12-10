@@ -119,6 +119,21 @@ describe('App', () => {
     it('says nothing in Docker or development', async () => {
       expect((await startWith({ standalone: false })).dataNotice()).toBeNull();
     });
+
+    it('after an update, waits for what happened to the old folder and says so', async () => {
+      api = new FakeJobService();
+      const base: AppInfo = { name: 'JobTracker', version: '1.8.0', standalone: true, dataDirectory: 'D:\\data', copiedFrom: null };
+      const removing = { ...base, updated: { from: 'C:\\Apps\\JobTracker-1.7.0', message: null } };
+      const done = { ...base, updated: { from: 'C:\\Apps\\JobTracker-1.7.0', message: 'The old version in C:\\Apps\\JobTracker-1.7.0 was moved to the Recycle Bin.' } };
+      api.getAppInfo.mockResolvedValueOnce(removing).mockResolvedValueOnce(removing).mockResolvedValue(done);
+      TestBed.configureTestingModule({ imports: [App], providers: [{ provide: JobService, useValue: api }] });
+      const app = TestBed.createComponent(App).componentInstance;
+      app.removalPollMs = 1;
+      await app.ngOnInit();
+      await vi.waitFor(() => expect(app.dataNotice()).toContain('Recycle Bin'));
+      expect(app.dataNotice()).toContain("You're now on Job Tracker 1.8.0");
+      expect(app.standalone()).toBe(true);
+    });
   });
 
   it('opens the chat when the app starts', async () => {

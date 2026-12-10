@@ -105,17 +105,27 @@ export interface Resume {
   text?: string;
 }
 
-/** A newer release than the one running: shown at the top of the page, with a link to download it. */
+/**
+ * A newer release than the one running: shown at the top of the page. `download` is the file for this computer;
+ * `canInstall` says "Update now" can download, check and start it from the page (see update/update-bar.ts).
+ */
 export interface Update {
   version: string;
   url: string;
   current: string;
+  download?: string | null;
+  canInstall?: boolean;
 }
 
-/** Which app answers, and for the downloaded program where its data is and whether it was copied from an older copy. */
+/**
+ * Which app answers, its version, and for the downloaded program where its data is, whether it was copied from an
+ * older copy, and what the last update did with the old version's folder (message is null while it's being removed).
+ */
 export interface AppInfo {
   name: string;
+  version?: string;
   standalone: boolean;
   dataDirectory: string | null;
   copiedFrom: string | null;
+  updated?: { from: string; message: string | null } | null;
 }

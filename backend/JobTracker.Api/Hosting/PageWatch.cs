@@ -11,16 +11,21 @@ public sealed class PageWatch(bool enabled, TimeSpan grace, Action stop, ILogger
     private readonly Lock _lock = new();
     private int _open;
     private long _generation;
+    private bool _anyOpened;
 
     public bool Enabled => enabled;
     public TimeSpan Grace => grace;
     public int OpenPages { get { lock (_lock) return _open; } }
+
+    /// <summary>Whether a page has opened since the program started.</summary>
+    public bool AnyOpened { get { lock (_lock) return _anyOpened; } }
 
     /// <summary>A page opened. Dispose the result when it closes.</summary>
     public IDisposable PageOpened()
     {
         lock (_lock)
         {
+            _anyOpened = true;
             _open++;
             _generation++;   // cancels a pending stop
         }

@@ -24,6 +24,32 @@ public class UpdatesTests
     }
 
     [Fact]
+    public void The_download_for_this_computer_comes_with_its_SHA256_from_GitHub()
+    {
+        const string sha = "ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12cd34ef56ab12";
+        var release = $$"""
+            {"tag_name":"v1.8.0","html_url":"https://github.com/BennyReznik/JobTracker/releases/tag/v1.8.0","assets":[
+              {"name":"JobTracker-win-x64.zip","browser_download_url":"https://github.com/BennyReznik/JobTracker/releases/download/v1.8.0/JobTracker-win-x64.zip","digest":"sha256:{{sha.ToUpperInvariant()}}"},
+              {"name":"JobTracker-linux-x64.tar.gz","browser_download_url":"https://github.com/BennyReznik/JobTracker/releases/download/v1.8.0/JobTracker-linux-x64.tar.gz"},
+              {"name":"JobTracker-osx-arm64.tar.gz","browser_download_url":"https://example.com/JobTracker-osx-arm64.tar.gz","digest":"sha256:{{sha}}"}
+            ]}
+            """;
+
+        var windows = Updates.Newer(release, new Version(1, 7, 0), "win-x64")!;
+        Assert.EndsWith("/JobTracker-win-x64.zip", windows.Download);
+        Assert.Equal(sha, windows.Sha256);
+
+        // No digest: it can be downloaded by hand, but not installed from the page.
+        var linux = Updates.Newer(release, new Version(1, 7, 0), "linux-x64")!;
+        Assert.EndsWith("/JobTracker-linux-x64.tar.gz", linux.Download);
+        Assert.Null(linux.Sha256);
+
+        // A download outside GitHub isn't used.
+        Assert.Null(Updates.Newer(release, new Version(1, 7, 0), "osx-arm64")!.Download);
+        Assert.Null(Updates.Newer(release, new Version(1, 7, 0), "osx-x64")!.Download);
+    }
+
+    [Fact]
     public async Task Asks_GitHub_once_and_only_when_asking_is_on()
     {
         var handler = new Answer(Release);

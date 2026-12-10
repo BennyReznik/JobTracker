@@ -33,10 +33,12 @@ ENTRYPOINT ["dotnet", "JobTracker.dll"]
 
 # ---- Download builds: one self-contained program per platform ------------------------
 # docker build --target release --build-arg RID=win-x64 --output type=local,dest=dist .
+# VERSION overrides the version in the .csproj, for example to try an in-app update between two builds.
 FROM source AS publish-release
 ARG RID=win-x64
+ARG VERSION=
 RUN dotnet publish -c Release -r ${RID} --self-contained true \
-      -p:PublishSingleFile=true -p:DebugType=none \
+      -p:PublishSingleFile=true -p:DebugType=none ${VERSION:+-p:Version=$VERSION} \
       -o /out/JobTracker-${RID}
 
 FROM scratch AS release

@@ -1,0 +1,42 @@
+<div class="backdrop" (click)="close.emit()">
+  <section class="dialog" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="settings-title">
+    <header>
+      <h2 id="settings-title">Settings</h2>
+      <span class="spacer"></span>
+      <button class="small" (click)="close.emit()" title="Close">✕</button>
+    </header>
+
+    <div class="body">
+      @if (settings(); as s) {
+        <h3>Updates</h3>
+        <label for="update-folder">New versions go in</label>
+        <div class="actions">
+          <input id="update-folder" class="grow" spellcheck="false" autocomplete="off" [(ngModel)]="folder" [placeholder]="s.defaultFolder" />
+          @if (s.canPick) {
+            <button (click)="browse()" [disabled]="picking()">Browse…</button>
+          }
+        </div>
+        <p class="dim small">
+          Each update is unpacked here, in a new folder such as JobTracker-2.0.0. Leave it empty for the folder this
+          version is in ({{ s.defaultFolder }}).
+        </p>
+        <label class="check"><input type="checkbox" [(ngModel)]="removeOld" /> {{ s.removeLabel }}</label>
+        <p class="dim small">
+          Only a folder that holds just Job Tracker is removed. Anything else in it, such as your own files, keeps it
+          where it is.
+        </p>
+
+        <h3>About</h3>
+        <p class="dim">
+          Version {{ s.version }}, in {{ s.appFolder }}. Your jobs, profile and resume are kept in {{ s.dataDirectory }};
+          updates never change them.
+        </p>
+      }
+      <p class="dim" role="status">{{ result() }}</p>
+      <div class="actions">
+        <button class="primary" (click)="save()" [disabled]="!settings()">Save</button>
+        <button (click)="close.emit()">Close</button>
+      </div>
+    </div>
+  </section>
+</div>
