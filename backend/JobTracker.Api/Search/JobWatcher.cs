@@ -8,9 +8,9 @@ namespace JobTracker.Api.Search;
 public record CheckResult(int Companies, int NewJobs, int Failed);
 
 /// <summary>
-/// Reads the watched companies' job boards every few hours (SearchSettings.CheckEveryHours) and puts the new jobs that
-/// match the search in the Found inbox. Also checks when asked ("Check now", a company just added, the search
-/// changed). One check runs at a time, one company after the other; a company that fails doesn't stop the others.
+/// Reads the watched companies' job boards every few hours (SearchSettings.CheckEveryHours) and puts every job that isn't
+/// tracked yet in the Found inbox, where the user filters them. Also checks when asked ("Check now", a company just
+/// added). One check runs at a time, one company after the other; a company that fails doesn't stop the others.
 /// </summary>
 public sealed class JobWatcher(
     IServiceScopeFactory scopes, IJobBoardReader boards, IBoardDetector detector, ILogger<JobWatcher> log, bool runOnTimer)
@@ -45,9 +45,9 @@ public sealed class JobWatcher(
 
     /// <summary>
     /// Reads the boards of the watched companies (only those due a check when dueOnly, or just one company) and
-    /// updates the Found inbox.
+    /// updates the Found inbox. justRead: that one company's board, when it was read a moment ago.
     /// </summary>
-    public async Task<CheckResult> CheckAsync(bool dueOnly, CancellationToken ct, Guid? companyId = null)
+    public async Task<CheckResult> CheckAsync(bool dueOnly, CancellationToken ct, Guid? companyId = null, BoardRead? justRead = null)
     {
         await _one.WaitAsync(ct);
         try
@@ -63,7 +63,6 @@ public sealed class JobWatcher(
                 .ToList();
             if (companies.Count == 0) return new(0, 0, 0);
 
-            var filter = new SearchFilter(settings);
             var tracked = new TrackedJobs(await db.Jobs.AsNoTracking().ToListAsync(ct));
             int newJobs = 0, failed = 0;
             foreach (var company in companies)
@@ -71,8 +70,8 @@ public sealed class JobWatcher(
                 company.LastCheckedUtc = DateTime.UtcNow;
                 try
                 {
-                    var read = await boards.ReadAsync(company.Board, company.Slug, ct);
-                    newJobs += await ApplyAsync(db, company, read, filter, tracked, ct);
+                    var read = justRead ?? await boards.ReadAsync(company.Board, company.Slug, ct);
+                    newJobs += await ApplyAsync(db, company, read, tracked, ct);
                     company.LastError = null;
                     company.LastJobCount = read.Jobs.Count;
                 }
@@ -120,7 +119,7 @@ public sealed class JobWatcher(
             id = company.Id;
         }
 
-        var check = await CheckAsync(dueOnly: false, ct, id);
+        var check = await CheckAsync(dueOnly: false, ct, id, read);
         using (var scope = scopes.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -129,12 +128,12 @@ public sealed class JobWatcher(
     }
 
     /// <summary>
-    /// Brings a company's found jobs in line with its board: new matching jobs go in the inbox, jobs waiting there
-    /// that left the board or no longer match the search are taken out, and those tracked meanwhile (say, added
-    /// from the chat) are marked as added or skipped. Returns how many new jobs went in.
+    /// Brings a company's found jobs in line with its board: new jobs go in the inbox, jobs waiting there that
+    /// left the board are taken out, and those tracked meanwhile (say, added from the chat) are marked as added or
+    /// skipped. Returns how many new jobs went in.
     /// </summary>
     public static async Task<int> ApplyAsync(AppDbContext db, WatchedCompany company, BoardRead read,
-        SearchFilter filter, TrackedJobs tracked, CancellationToken ct)
+        TrackedJobs tracked, CancellationToken ct)
     {
         var known = await db.FoundJobs.Where(f => f.WatchedCompanyId == company.Id).ToDictionaryAsync(f => f.ExternalId, ct);
         var onBoard = new HashSet<string>();
@@ -145,19 +144,13 @@ public sealed class JobWatcher(
             known.TryGetValue(job.ExternalId, out var found);
             if (found is { State: not FoundJobState.New }) continue;
 
-            if (tracked.Find(company.Name, job.Role, job.Url) is { } trackedJob)
+            if (tracked.Find(company.Name, job.Role, job.Url, job.ExternalId) is { } trackedJob)
             {
                 if (found is null) continue;
                 found.State = trackedJob.Status == JobStatus.Skipped ? FoundJobState.Skipped : FoundJobState.Added;
                 found.JobId = trackedJob.Id;
                 continue;
             }
-            if (!filter.Matches(job))
-            {
-                if (found is not null) db.FoundJobs.Remove(found);
-                continue;
-            }
-
             if (found is null)
             {
                 found = new FoundJob { WatchedCompanyId = company.Id, ExternalId = job.ExternalId };
@@ -165,12 +158,13 @@ public sealed class JobWatcher(
                 added++;
             }
             found.Company = company.Name;
-            found.Role = Cut(job.Role, 300);
             found.Location = job.Location is { } l ? Cut(l, 300) : null;
-            found.Remote = job.Remote;
             found.Url = Cut(job.Url, 2000);
             found.PostedUtc = job.PostedUtc;
-            found.Snippet = Text.Snippet(job.Description);
+            // Without one in the board's list, keep the one read when the user opened the job.
+            if (job.Description is not null) found.SetDescription(job.Description);
+            found.Workplace = Workplaces.From(job.Workplace, job.Location, found.Description);
+            found.Role = Cut(job.Role, 300);
         }
 
         foreach (var gone in known.Values.Where(f => f.State == FoundJobState.New && !onBoard.Contains(f.ExternalId)))
@@ -196,6 +190,7 @@ public static class JobSearchSetup
     {
         services.AddSingleton<IJobBoardReader>(new JobBoardReader(new HttpClient { Timeout = TimeSpan.FromSeconds(20) }));
         services.AddSingleton<IBoardDetector>(new BoardDetector(new HttpClient { Timeout = TimeSpan.FromSeconds(15) }));
+        services.AddSingleton<JobMatcher>();
         services.AddSingleton(sp => new JobWatcher(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<IJobBoardReader>(),
             sp.GetRequiredService<IBoardDetector>(), sp.GetRequiredService<ILogger<JobWatcher>>(), runOnTimer));
         if (runOnTimer) services.AddHostedService(sp => sp.GetRequiredService<JobWatcher>());

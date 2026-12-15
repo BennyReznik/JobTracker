@@ -1,0 +1,225 @@
+@if (companiesOpen()) {
+  <app-companies
+    [companies]="companies()"
+    (changed)="companiesChanged($event)"
+    (hours)="checkEveryHours = $event"
+    (close)="companiesOpen.set(false)"
+  />
+}
+
+@if (error(); as e) {
+  <p class="bad" role="alert">{{ e }}</p>
+}
+
+@if (loading()) {
+  <p class="empty">Loading…</p>
+} @else if (companies().length === 0) {
+  <div class="empty start">
+    <h2>Choose the websites to read jobs from</h2>
+    <p>
+      Add the careers pages of companies you'd like to work for. Job Tracker lists all their open jobs here and keeps
+      them up to date.
+    </p>
+    <button class="primary" (click)="companiesOpen.set(true)">Add a website</button>
+  </div>
+} @else {
+  <form class="filter" (ngSubmit)="applyFilter()">
+    <label>
+      <span>Keywords</span>
+      <input name="keywords" [(ngModel)]="filter.keywords" (ngModelChange)="filterChanged()" placeholder="backend, C#, .NET"
+        title="Any of these words in the title or description, separated by commas. Whole words: Java doesn't match JavaScript." />
+    </label>
+    <label>
+      <span>Locations</span>
+      <input name="locations" [(ngModel)]="filter.locations" (ngModelChange)="filterChanged()" placeholder="Israel, Tel Aviv"
+        title="Any of these places, separated by commas. Write remote to include remote jobs anywhere." />
+    </label>
+    <label>
+      <span>Workplace</span>
+      <select name="workplace" [(ngModel)]="filter.workplace" (ngModelChange)="applyFilter()">
+        <option value="">All</option>
+        @for (w of workplaces; track w.value) {
+          <option [value]="w.value">{{ w.label }}</option>
+        }
+        <option value="notStated">Not stated</option>
+      </select>
+    </label>
+    <label>
+      <span>Leave out</span>
+      <input name="exclude" [(ngModel)]="filter.exclude" (ngModelChange)="filterChanged()" placeholder="intern, manager"
+        title="Jobs with any of these words in the title are left out." />
+    </label>
+    <div class="field">
+      <span id="company-label">Company</span>
+      <details #companyList class="pick" (document:click)="closeCompanyList(companyList, $event.target)"
+        (focusout)="closeCompanyList(companyList, $event.relatedTarget)" (keydown.escape)="companyList.open = false; companyButton.focus()">
+        <summary #companyButton id="company-picked" aria-labelledby="company-label company-picked"><span>{{ companiesPicked() }}</span></summary>
+        <div class="options" role="group" aria-labelledby="company-label">
+          <button type="button" class="small" (click)="allCompanies()" [disabled]="!filter.companyIds.length">Show all</button>
+          @for (c of companies(); track c.id) {
+            <label>
+              <input type="checkbox" [checked]="filter.companyIds.includes(c.id)" (change)="toggleCompany(c.id)" />
+              {{ c.name }}
+            </label>
+          }
+        </div>
+      </details>
+    </div>
+    <label>
+      <span>Sort</span>
+      <select name="sort" [ngModel]="sort()" (ngModelChange)="setSort($event)">
+        <option value="newest">Newest</option>
+        <option value="match">Best match</option>
+      </select>
+    </label>
+  </form>
+
+  <div class="summary">
+    <span class="dim" role="status">{{ matching() }} of {{ total() }} jobs</span>
+    @if (notStated()) {
+      <button class="small" (click)="showNotStated()" title="Their postings don't say whether the job is on-site, hybrid or remote">{{ notStated() }} more don't say</button>
+    }
+    @if (hasFilter()) { <button class="small" (click)="clearFilter()">Clear filter</button> }
+    <span class="spacer"></span>
+    <button class="small" (click)="companiesOpen.set(true)" title="Choose the companies whose jobs are listed">Websites ({{ companies().length }})</button>
+    <button class="small" (click)="checkNow()" [disabled]="checking()">{{ checking() ? 'Reading…' : 'Check now' }}</button>
+  </div>
+
+  @if (!hasResume()) {
+    <div class="resume" role="note">
+      <span>Add your resume to see how well each job matches you. It stays on this computer.</span>
+      <button class="primary small" (click)="openProfile.emit()">Add your resume</button>
+    </div>
+  }
+
+  @if (jobs().length === 0) {
+    <p class="empty">
+      @if (total()) {
+        No jobs match the filter.
+      } @else {
+        No jobs waiting. Job Tracker reads the websites again every {{ checkEveryHours }} hours.
+      }
+    </p>
+  } @else {
+    <div class="panes" [class.picked]="selected()">
+      <div class="left">
+        <ul class="list" aria-label="Jobs">
+          @for (j of jobs(); track j.id) {
+            <li>
+              <button class="job" [class.active]="selected()?.id === j.id" [attr.aria-current]="selected()?.id === j.id ? 'true' : null" (click)="select(j)">
+                <span class="text">
+                  <strong>{{ j.role }}</strong>
+                  <span class="dim">{{ j.company }} @if (j.location) { · {{ j.location }} }</span>
+                  <span class="dim">
+                    @if (j.postedUtc) { Posted {{ day(j.postedUtc) }} }
+                    @if (j.workplace; as w) { <span class="tag">{{ workplaceLabel(w) }}</span> }
+                  </span>
+                </span>
+                @if (j.match !== null) {
+                  <span class="percent" [class]="matchLevel(j.match)" title="Match with your resume">{{ j.match }}%</span>
+                }
+              </button>
+            </li>
+          }
+        </ul>
+        @if (jobs().length < matching()) {
+          <button class="more" (click)="showMore()">Show more ({{ matching() - jobs().length }} left)</button>
+        }
+      </div>
+
+      <section class="detail" aria-label="The job">
+        @if (selected(); as j) {
+          <button class="small back" (click)="back()">← All jobs</button>
+          <h2>{{ j.role }}</h2>
+          <p class="dim where">
+            {{ j.company }} @if (j.location) { · {{ j.location }} }
+            @if (j.workplace; as w) { <span class="tag">{{ workplaceLabel(w) }}</span> }
+            @if (j.postedUtc) { · posted {{ day(j.postedUtc) }} }
+          </p>
+
+          <div class="actions">
+            <a class="button" [href]="j.url" target="_blank" rel="noopener" (click)="startApply(j)" title="Opens the job on the company's site, where you apply">Apply ↗</a>
+            <button (click)="save(j)" [disabled]="busy()" title="Put it in the tracker as Wishlist, to apply later">Save for later</button>
+            <button (click)="startSkip()" [disabled]="busy()" title="Keep it in the tracker as Skipped, with your reason, so it isn't listed again">Skip…</button>
+            <button (click)="askFit(j)" title="Your AI compares it with your resume, in the chat">💬 Check fit</button>
+          </div>
+
+          @if (skipping()) {
+            <div class="box">
+              <span class="dim">Why skip it?</span>
+              <div class="chips">
+                @for (r of skipReasons; track r) {
+                  <button class="small" (click)="skip(j, r)" [disabled]="busy()">{{ r }}</button>
+                }
+              </div>
+              <form class="actions" (ngSubmit)="skip(j)">
+                <input name="reason" [(ngModel)]="skipReason" placeholder="Or say why, e.g. Tel Aviv, 4 office days" aria-label="Reason for skipping" />
+                <button type="submit" [disabled]="!skipReason.trim() || busy()">Skip job</button>
+                <button type="button" (click)="skipping.set(false)">Cancel</button>
+              </form>
+            </div>
+          }
+
+          @if (details(); as d) {
+            <div class="box">
+              @if (d.match.percent !== null) {
+                <div class="score">
+                  <span class="big" [class]="matchLevel(d.match.percent)">{{ d.match.percent }}%</span>
+                  <span>match with your resume</span>
+                </div>
+                <div class="bar" aria-hidden="true"><span [class]="matchLevel(d.match.percent)" [style.width.%]="d.match.percent"></span></div>
+              } @else {
+                <strong>
+                  @switch (d.match.why) {
+                    @case ('noResume') { Add your resume to see the match. }
+                    @case ('noDescription') { No match percentage: this website gives no description for the job. }
+                    @default { No match percentage: the posting names too few skills to compare. }
+                  }
+                </strong>
+              }
+              @if (d.match.have.length) {
+                <div class="skills">
+                  <span class="dim">In your resume</span>
+                  @for (s of d.match.have; track s) { <span class="skill have">{{ s }}</span> }
+                </div>
+              }
+              @if (d.match.missing.length) {
+                <div class="skills">
+                  <span class="dim">Not in your resume</span>
+                  @for (s of d.match.missing; track s) { <span class="skill">{{ s }}</span> }
+                </div>
+              }
+              @if (d.match.percent !== null) {
+                <p class="dim fine">An estimate from the skills and title. It doesn't look at years of experience or office days.</p>
+              }
+            </div>
+            <div class="description">{{ d.description ?? 'This website gives no description here. Open the job with Apply ↗ to read it.' }}</div>
+          } @else if (!error()) {
+            <p class="dim">Loading…</p>
+          }
+        } @else {
+          <p class="empty">Pick a job to read it.</p>
+        }
+      </section>
+    </div>
+  }
+}
+
+@if (applying().length || note()) {
+  <div class="tray">
+    @for (a of applying(); track a.id) {
+      <div class="ask" role="status">
+        <span>Did you apply to <strong>{{ a.company }} – {{ a.role }}</strong>?</span>
+        <button class="primary small" (click)="applied(a)" [disabled]="busy()">Yes, I applied</button>
+        <button class="small" (click)="notApplied(a)">Not yet</button>
+      </div>
+    }
+    @if (note(); as n) {
+      <div class="ask" role="status">
+        <span>{{ n.text }}</span>
+        @if (n.jobId; as id) { <button class="small" (click)="openInTracker.emit(id)">See it in the tracker</button> }
+        <button class="small" (click)="note.set(null)" aria-label="Close this message">✕</button>
+      </div>
+    }
+  </div>
+}

@@ -34,7 +34,7 @@ To stop it from opening the browser, start it with `--OpenBrowser=false`.
 
 ## Chat inside Job Tracker (optional, no API key)
 
-The chat opens when Job Tracker starts. Paste a job link or description, or tell it news like "Acme rejected me". Your own AI answers right in the page, on the plan you already have. It checks the fit against your resume, adds or updates the job, and the list refreshes by itself. It can use only your tracker and read or search the web, not your files.
+Click **💬 Chat** at the top. Paste a job link or description, or tell it news like "Acme rejected me". Your own AI answers right in the page, on the plan you already have. It checks the fit against your resume, adds or updates the job, and the list refreshes by itself. It can use only your tracker and read or search the web, not your files.
 
 Pick the AI at the top of the chat. It needs one of these installed on the same computer and signed in once:
 
@@ -48,24 +48,44 @@ plan. **The AI is optional:** without it you add and update jobs yourself, and e
 
 An AI that isn't installed is greyed out; click it to see how to set it up, then click **Check again**. The chat isn't available when Job Tracker runs in Docker; connect your own AI app instead (below).
 
-## Find jobs: watch companies' job boards
+## Find jobs: the Job board page
 
-Job Tracker can also find jobs for you. Click **🔎 Found**, open **Watched companies** and paste a company's careers
-page or the link of one of its jobs. Many companies list their jobs on Greenhouse, Lever, Ashby or SmartRecruiters, and
-Job Tracker reads those public job lists. If a careers page uses something else, it says so.
+Job Tracker has two pages, with a switch at the top: **Job board** lists the open jobs of the companies you choose, and
+**Tracker** holds the jobs you saved, applied to or skipped. It opens on the job board.
 
-In **What to look for**, write keywords (such as `backend, .NET`), places (such as `Tel Aviv, remote`) and words to leave
-out (such as `intern, principal`). Job Tracker reads the watched boards when it starts and then every 6 hours (you can
-change that) while it runs. New jobs that match, and aren't in your list yet, appear under **New jobs**; the number on
-the Found button says how many wait. For each one:
+**Choose the websites.** Click **Websites** and paste a company's careers page or the link of one of its jobs. Many
+companies list their jobs on Greenhouse, Lever, Ashby, SmartRecruiters or Eightfold, and Job Tracker reads those public job lists.
+If a careers page uses something else, it says so. It reads every open job when it starts and then every 6 hours (you can
+change that) while it runs.
 
-- **Add** puts it in your list as Wishlist, with the start of its description in the notes.
-- **Skip** keeps it as Skipped, with your reason, so it isn't suggested again.
+Microsoft and NVIDIA are on Eightfold, which gives a few jobs at a time and refuses programs that ask often. Add a place
+to their link to read only the jobs there, such as `https://jobs.nvidia.com/careers?location=Israel` or
+`https://apply.careers.microsoft.com/careers?location=Israel`. Without one, the newest 500 are read.
+
+Some large companies aren't supported because their careers sites don't allow programs to collect jobs. Add those in the tracker
+yourself, or paste them in the chat.
+
+**Pick a job.** The jobs that aren't in your tracker yet are listed newest first, or best match first. Filter them by
+keywords (such as `backend, .NET`), places (such as `Tel Aviv, Israel`), workplace (on-site, hybrid
+or remote), words to leave out (such as `intern, principal`) and company (tick one or several). The list follows as you type, and the filter is remembered; it never removes a job. For the job you pick:
+
+- **Apply** opens it on the company's site, where you apply. Then Job Tracker asks whether you did: **Yes, I applied**
+  puts it in the tracker as Applied, with today's date.
+- **Save for later** puts it in the tracker as Wishlist.
+- **Skip** keeps it in the tracker as Skipped, with your reason, so it isn't listed again.
 - **💬 Check fit** opens the chat with the job, so your AI can compare it with your resume.
+
+Whether a job is on-site, hybrid or remote comes from the job board, or from the posting's text when the board doesn't say
+("3 days a week in the office" is hybrid). Many postings don't say at all: choose **Not stated** to see those.
+
+**The match percentage** compares the skills and the title in the posting with your resume (add it under **Your
+profile**), and shows which skills your resume has and which it doesn't. It's worked out on your computer, without AI, so
+it's an estimate: it knows a list of common skills, and doesn't look at years of experience, office days or how deep
+your experience goes. A posting without a description, or with too few known skills, gets no percentage.
 
 Only the companies' public job lists are read; nothing about you is sent. No AI runs in the background: the AI is used
 only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's
-careers page", "which new jobs fit me?").
+careers page", "which of the found jobs fit me?").
 
 ## Or use another AI app (optional, no API key)
 
@@ -173,9 +193,11 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 | GET/POST | /api/search/companies | watched companies / watch one (`{ "input": "<careers page or job link>" }`) |
 | DELETE | /api/search/companies/{id} | stop watching a company |
 | POST | /api/search/check | read every watched job board now |
-| GET | /api/search/found | found jobs waiting to be added or skipped |
+| GET | /api/search/found | found jobs waiting to be added or skipped; filter with `keywords`, `locations`, `exclude`, `workplace` (`onSite`, `hybrid`, `remote`, `notStated`), `companyId` (repeat it for several companies); `sort` (`newest`, `match`) and `take` |
+| GET | /api/search/found/{id} | one found job with its description and match with the resume |
+| POST | /api/search/found/{id}/applied | add as Applied (`{ "applied": "2026-12-15" }`) |
 | POST | /api/search/found/{id}/add, /skip | add as Wishlist / skip (`{ "reason": "…" }`) |
-| GET/PUT | /api/search/settings | what to look for: keywords, locations, words to leave out, hours between checks |
+| GET/PUT | /api/search/settings | the filter last used, and hours between checks |
 | GET | /api/ai/connect | what the Connect screen needs |
 | POST | /api/ai/setup/{app} | add the connector to an AI app's settings (not in Docker) |
 | GET | /health | health check |

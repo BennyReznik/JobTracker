@@ -1,0 +1,50 @@
+<div class="backdrop" (click)="close.emit()">
+  <section class="dialog" role="dialog" aria-labelledby="companies-title" (click)="$event.stopPropagation()">
+    <header>
+      <h2 id="companies-title">Websites</h2>
+      <button class="small" (click)="close.emit()" title="Close">✕</button>
+    </header>
+
+    <form class="watch" (ngSubmit)="watch()">
+      <input name="company" [(ngModel)]="link" placeholder="Paste a company's careers page or one of its job links" aria-label="Careers page or job link" [disabled]="adding()" />
+      <button type="submit" class="primary" [disabled]="!link.trim() || adding()">{{ adding() ? 'Looking…' : 'Add' }}</button>
+    </form>
+    <p class="dim">
+      Works for companies whose jobs are on Greenhouse, Lever, Ashby, SmartRecruiters or Eightfold, which many companies
+      use for their careers page. Only the company's public job list is read; nothing about you is sent.
+    </p>
+    <p class="dim">
+      For Microsoft and NVIDIA add a place to the link, such as https://jobs.nvidia.com/careers?location=Israel. Without
+      one only their newest 500 jobs are read. Adding them can take a minute or two.
+    </p>
+    @if (error(); as e) { <p class="bad" role="alert">{{ e }}</p> }
+    @if (note(); as n) { <p class="note" role="status">{{ n }}</p> }
+
+    @if (companies().length) {
+      <ul>
+        @for (c of companies(); track c.id) {
+          <li>
+            <div class="grow">
+              <strong>{{ c.name }}</strong><span class="dim"> on {{ c.boardLabel }}@if (c.location) {, only {{ c.location }}}</span>
+              <div class="dim">
+                @if (c.lastError) {
+                  <span class="bad">{{ c.lastError }}</span>
+                } @else if (c.lastCheckedUtc) {
+                  {{ c.lastJobCount ?? 0 }} open jobs · read {{ c.lastCheckedUtc.slice(0, 16).replace('T', ' ') }} UTC
+                } @else {
+                  Not read yet
+                }
+              </div>
+            </div>
+            <button class="small" (click)="unwatch(c)" title="Stop listing the jobs of {{ c.name }}">Remove</button>
+          </li>
+        }
+      </ul>
+      <label class="dim hours">
+        Read every
+        <input name="hours" type="number" min="1" max="168" [ngModel]="checkEveryHours()" (ngModelChange)="checkEveryHours.set($event)" (change)="saveHours()" aria-label="Hours between checks" />
+        hours while Job Tracker runs.
+      </label>
+    }
+  </section>
+</div>

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
@@ -7,7 +7,7 @@ import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-di
 import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { Profile } from './profile/profile';
-import { Found } from './search/found';
+import { Board } from './search/board';
 import { UpdateBar } from './update/update-bar';
 import { UpdateSettings } from './update/update-settings';
 
@@ -18,6 +18,14 @@ const UPDATE_LATER_KEY = 'jobTracker.updateLater';
 /** How often an open page asks for a newer release. */
 const UPDATE_CHECK_MS = 30 * 60 * 1000;
 const DATA_NOTICE_KEY = 'jobTracker.dataNotice';
+
+/** The two pages, each with its own address (#board, #tracker), so Back and reload work. */
+export type Page = 'board' | 'tracker';
+
+/** The page in the address; the app opens on the job board. */
+function pageFromAddress(): Page {
+  return location.hash === '#tracker' ? 'tracker' : 'board';
+}
 
 function loadSort(): JobSort {
   const saved = localStorage.getItem(SORT_KEY);
@@ -32,13 +40,48 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile, Found, Chat, JobDialog, UpdateBar, UpdateSettings],
+  imports: [FormsModule, ConnectAi, Profile, Board, Chat, JobDialog, UpdateBar, UpdateSettings],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class App implements OnInit {
   private readonly api = inject(JobService);
   private readonly destroyRef = inject(DestroyRef);
+
+  // ---- the two pages ----
+
+  readonly page = signal<Page>(pageFromAddress());
+  private readonly board = viewChild(Board);
+  /** The tracked job to point out, after "See it in the tracker". */
+  readonly highlighted = signal<string | null>(null);
+
+  constructor() {
+    const follow = () => this.page.set(pageFromAddress());
+    window.addEventListener('hashchange', follow);
+    this.destroyRef.onDestroy(() => window.removeEventListener('hashchange', follow));
+  }
+
+  show(page: Page): void {
+    this.highlighted.set(null);
+    this.page.set(page);
+    location.hash = page;
+  }
+
+  /** "See it in the tracker": the whole list, with that job in view. */
+  async showInTracker(id: string): Promise<void> {
+    this.search.set('');
+    this.setFilter('all');
+    this.show('tracker');
+    this.highlighted.set(id);
+    await this.refresh();
+    setTimeout(() => document.getElementById(`job-${id}`)?.scrollIntoView({ block: 'center' }));
+  }
+
+  /** The resume may have changed, and with it how well the jobs match. */
+  profileClosed(): void {
+    this.profileOpen.set(false);
+    void this.board()?.reload();
+  }
 
   readonly statuses = STATUSES;
   readonly sorts = SORTS;
@@ -146,8 +189,8 @@ export class App implements OnInit {
 
   readonly connectOpen = signal(false);
   readonly profileOpen = signal(false);
-  /** The chat panel, where the user's own AI answers inside the page. Open when the app starts. */
-  readonly chatOpen = signal(true);
+  /** The chat panel, where the user's own AI answers inside the page. Closed at first: the job board needs the room. */
+  readonly chatOpen = signal(false);
 
   /**
    * False until an AI has used the tracker's connector (the chat does too); starts true so the hint doesn't
@@ -160,19 +203,19 @@ export class App implements OnInit {
   readonly showChatHint = computed(
     () =>
       !this.loading() && !this.aiConnected() && !this.chatHintDismissed() &&
-      // Not over an open window.
-      !this.connectOpen() && !this.profileOpen() && !this.foundOpen() && !this.dialogOpen() && !this.chatOpen(),
+      // Not over the job board or an open window.
+      this.page() === 'tracker' &&
+      !this.connectOpen() && !this.profileOpen() && !this.dialogOpen() && !this.chatOpen(),
   );
 
-  // ---- found jobs (see search/found.ts) ----
+  // ---- the job board (see search/board.ts) ----
 
-  readonly foundOpen = signal(false);
-  /** How many found jobs wait, on the Found button. */
+  /** How many jobs on the board match the filter, on the page switch. */
   readonly foundCount = signal(0);
   /** What "Check fit" puts in the chat's message box. */
   readonly chatPrefill = signal<{ text: string } | null>(null);
 
-  /** Asks how many found jobs wait: on start, with Refresh, and every 30 minutes (the boards are read every few hours). */
+  /** Asks how many jobs on the board match: on start, with Refresh, and every 30 minutes (the boards are read every few hours). */
   async checkFound(): Promise<void> {
     try {
       this.foundCount.set(await this.api.getFoundCount());
@@ -181,9 +224,8 @@ export class App implements OnInit {
     }
   }
 
-  /** "Check fit" on a found job: the chat opens with the question ready to send. */
+  /** "Check fit" on a job: the chat opens with the question ready to send. */
   checkFit(text: string): void {
-    this.foundOpen.set(false);
     this.chatPrefill.set({ text });
     this.chatOpen.set(true);
   }

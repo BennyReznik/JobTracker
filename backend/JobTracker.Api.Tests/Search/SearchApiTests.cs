@@ -33,7 +33,11 @@ public class SearchApiTests : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<JsonObject>())!;
     }
 
-    private async Task<JsonArray> Found() => (await _http.GetFromJsonAsync<JsonArray>("/api/search/found"))!;
+    private async Task<JsonObject> List(string query = "") => (await _http.GetFromJsonAsync<JsonObject>("/api/search/found" + query))!;
+
+    private async Task<JsonArray> Found(string query = "") => (await List(query))["jobs"]!.AsArray();
+
+    private static IEnumerable<string> Ids(JsonArray jobs) => jobs.Select(f => ((string)f!["url"]!).Split('/')[^1]);
 
     private async Task<string> FoundId(string role) =>
         (string)(await Found()).Single(f => (string?)f!["role"] == role)!["id"]!;
@@ -75,26 +79,109 @@ public class SearchApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Only_jobs_matching_the_search_and_not_tracked_are_found()
+    public async Task Every_job_is_kept_whatever_the_filter_except_those_already_tracked()
     {
-        var settings = await _http.PutAsJsonAsync("/api/search/settings",
-            new { keywords = "engineer ,, backend", locations = "Springfield", exclude = "intern", checkEveryHours = 12 });
-        var saved = await settings.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Equal("engineer, backend", (string?)saved!["keywords"]);
-        Assert.Equal(12, (int)saved["checkEveryHours"]!);
+        await _http.PutAsJsonAsync("/api/search/settings", new { keywords = "backend", locations = "Springfield", exclude = "" });
         await _http.PostAsJsonAsync("/api/jobs", new { company = "Acme", role = "Platform Engineer", status = "skipped" });
+        _boards.Jobs = [Job("a1", "Backend Engineer"), Job("a2", "Office Manager", "Tel Aviv, Israel"), Job("a3", "Platform Engineer")];
+
+        Assert.Equal(2, (int)(await Watch())["newJobs"]!);
+
+        Assert.Equal(["a1", "a2"], Ids(await Found()).Order());
+        // The number on the Found button follows the remembered filter.
+        Assert.Equal(1, (int)(await _http.GetFromJsonAsync<JsonObject>("/api/search/found/count"))!["count"]!);
+
+        // Checking again with a filter that matches nothing removes nothing.
+        await _http.PutAsJsonAsync("/api/search/settings", new { keywords = "astronaut", locations = "", exclude = "" });
+        await _http.PostAsync("/api/search/check", null);
+        Assert.Equal(2, (await Found()).Count);
+    }
+
+    [Fact]
+    public async Task Filters_the_list_when_it_is_read()
+    {
         _boards.Jobs =
         [
             Job("a1", "Backend Engineer"),
             Job("a2", "Engineer Intern"),
-            Job("a3", "Backend Engineer", "Tel Aviv, Israel"),
-            Job("a4", "Office Manager"),
-            Job("a5", "Platform Engineer"),
+            Job("a3", "Backend Engineer II", "Tel Aviv, Israel"),
+            Job("a4", "Office Manager") with { Description = new string('x', 2000) + " knows C# too" },
         ];
+        var company = (string)(await Watch())["company"]!["id"]!;
 
+        Assert.Equal(["a1"], Ids(await Found("?keywords=backend,engineer&locations=Springfield&exclude=intern")));
+        // Past the part of the description the page shows.
+        Assert.Equal(["a4"], Ids(await Found("?keywords=C%23")));
+        Assert.Equal(4, (await Found($"?companyId={company}")).Count);
+        Assert.Empty(await Found($"?companyId={Guid.NewGuid()}"));
+
+        var part = await List("?exclude=intern&take=2");
+        Assert.Equal((4, 3, 2), ((int)part["total"]!, (int)part["matching"]!, part["jobs"]!.AsArray().Count));
+        Assert.Null(part["jobs"]![0]!["description"]);
+    }
+
+    [Fact]
+    public async Task Filters_by_one_or_several_companies()
+    {
+        var ids = new List<string>();
+        foreach (var name in new[] { "acme", "globex", "initech" })
+        {
+            if (name == "acme") _boards.Jobs = [Job(name, "Engineer")];
+            else _boards.OtherJobs[name] = [Job(name, "Engineer")];
+            ids.Add((string)(await Watch($"https://jobs.lever.co/{name}"))["company"]!["id"]!);
+        }
+
+        Assert.Equal(["acme", "globex", "initech"], Ids(await Found()).Order());
+        Assert.Equal(["globex"], Ids(await Found($"?companyId={ids[1]}")));
+        var two = await List($"?companyId={ids[0]}&companyId={ids[2]}");
+        Assert.Equal(["acme", "initech"], Ids(two["jobs"]!.AsArray()).Order());
+        Assert.Equal(2, (int)two["total"]!);
+    }
+
+    [Fact]
+    public async Task Filters_by_workplace_and_counts_the_jobs_that_do_not_say()
+    {
+        _boards.Jobs =
+        [
+            Job("a1", "Backend Engineer") with { Workplace = Workplace.Hybrid },
+            Job("a2", "Data Engineer") with { Description = "This is a fully remote role." },
+            Job("a3", "QA Engineer"),
+            Job("a4", "Office Manager"),
+        ];
         await Watch();
 
-        Assert.Equal(["a1"], (await Found()).Select(f => ((string)f!["url"]!).Split('/')[^1]));
+        var hybrid = await List("?workplace=hybrid&keywords=engineer");
+        Assert.Equal(["a1"], Ids(hybrid["jobs"]!.AsArray()));
+        Assert.Equal("hybrid", (string?)hybrid["jobs"]![0]!["workplace"]);
+        Assert.Equal(1, (int)hybrid["notStated"]!);
+        Assert.Equal(["a2"], Ids(await Found("?workplace=remote")));
+        Assert.Equal(["a3", "a4"], Ids(await Found("?workplace=notStated")).Order());
+        Assert.Equal(0, (int)(await List())["notStated"]!);
+
+        // Remembered, and the number on the page switch follows it. Settings sent without it leave it as it is.
+        await _http.PutAsJsonAsync("/api/search/settings", new { keywords = "", workplace = "Hybrid" });
+        var saved = await (await _http.PutAsJsonAsync("/api/search/settings", new { keywords = "" })).Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("hybrid", (string?)saved!["workplace"]);
+        Assert.Equal(1, (int)(await _http.GetFromJsonAsync<JsonObject>("/api/search/found/count"))!["count"]!);
+    }
+
+    [Fact]
+    public async Task Lists_the_newest_jobs_first()
+    {
+        DateTime Day(int d) => new(2026, 12, d, 0, 0, 0, DateTimeKind.Utc);
+        _boards.Jobs = [Job("a1", "A") with { PostedUtc = Day(1) }, Job("a3", "B") with { PostedUtc = Day(3) }, Job("a2", "C") with { PostedUtc = Day(2) }];
+        await Watch();
+        Assert.Equal(["a3", "a2", "a1"], Ids(await Found()));
+    }
+
+    [Fact]
+    public async Task Remembers_the_filter_tidied()
+    {
+        var response = await _http.PutAsJsonAsync("/api/search/settings",
+            new { keywords = "engineer ,, backend", locations = "Springfield", exclude = "intern", checkEveryHours = 12 });
+        var saved = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("engineer, backend", (string?)saved!["keywords"]);
+        Assert.Equal(12, (int)saved["checkEveryHours"]!);
     }
 
     [Fact]
@@ -153,6 +240,67 @@ public class SearchApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Applied_puts_it_in_the_tracker_with_the_day()
+    {
+        _boards.Jobs = [Job("a1", "Backend Engineer"), Job("a2", "Data Engineer")];
+        await Watch();
+
+        async Task<JsonObject> Applied(string id) =>
+            (await (await _http.PostAsJsonAsync($"/api/search/found/{id}/applied", new { applied = "2026-12-15" })).Content.ReadFromJsonAsync<JsonObject>())!;
+        var job = await Applied(await FoundId("Backend Engineer"));
+        Assert.Equal(("applied", "2026-12-15"), ((string?)job["status"], (string?)job["applied"]));
+
+        // Saved for later first: the same job becomes Applied.
+        var id = await FoundId("Data Engineer");
+        await _http.PostAsync($"/api/search/found/{id}/add", null);
+        Assert.Equal("applied", (string?)(await Applied(id))["status"]);
+
+        Assert.Empty(await Found());
+        Assert.Equal(["applied", "applied"], (await _http.GetFromJsonAsync<JsonArray>("/api/jobs"))!.Select(j => (string?)j!["status"]));
+    }
+
+    [Fact]
+    public async Task Shows_how_well_a_job_matches_the_resume_and_sorts_by_it()
+    {
+        _boards.Jobs =
+        [
+            Job("a1", "Backend Engineer") with { Description = "Java\nKafka\nDocker" },
+            Job("a2", "Backend Engineer II") with { Description = "C#\nSQL\nDocker" },
+            Job("a3", "Office Manager"),
+        ];
+        await Watch();
+        Assert.False((bool)(await List())["hasResume"]!);
+        Assert.Null((await Found())[0]!["match"]);
+
+        await _http.PutAsJsonAsync("/api/resume", new { text = "Backend developer: C#, SQL, Docker" });
+
+        var list = await List("?sort=match");
+        Assert.True((bool)list["hasResume"]!);
+        Assert.Equal(["a2", "a1", "a3"], Ids(list["jobs"]!.AsArray()));
+        Assert.Equal([100, 33, null], list["jobs"]!.AsArray().Select(j => (int?)j!["match"]));
+
+        var details = (await _http.GetFromJsonAsync<JsonObject>($"/api/search/found/{await FoundId("Backend Engineer")}"))!;
+        Assert.Equal("Java\nKafka\nDocker", (string?)details["description"]);
+        Assert.Equal(33, (int)details["match"]!["percent"]!);
+        Assert.Equal(["Docker"], details["match"]!["have"]!.AsArray().Select(s => (string?)s));
+        Assert.Equal(["Java", "Kafka"], details["match"]!["missing"]!.AsArray().Select(s => (string?)s).Order());
+    }
+
+    [Fact]
+    public async Task Opening_a_job_reads_a_description_the_list_did_not_have_and_keeps_it()
+    {
+        _boards.Jobs = [Job("a1", "Backend Engineer") with { Description = null }];
+        _boards.Description = "The whole story.";
+        await Watch();
+        var url = $"/api/search/found/{await FoundId("Backend Engineer")}";
+        Assert.Equal("The whole story.", (string?)(await _http.GetFromJsonAsync<JsonObject>(url))!["description"]);
+
+        _boards.Description = null;
+        await _http.PostAsync("/api/search/check", null);
+        Assert.Equal("The whole story.", (string?)(await _http.GetFromJsonAsync<JsonObject>(url))!["description"]);
+    }
+
+    [Fact]
     public async Task Skip_needs_a_reason_and_keeps_it_as_a_Skipped_job()
     {
         _boards.Jobs = [Job("a1", "Backend Engineer")];
@@ -200,17 +348,22 @@ public class SearchApiTests : IAsyncLifetime
     public async Task Unknown_found_jobs_are_not_found() =>
         Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsync($"/api/search/found/{Guid.NewGuid()}/add", null)).StatusCode);
 
-    /// <summary>A job board that lists the test's jobs for every company; the link's first path part is the company.</summary>
+    /// <summary>A job board that lists the jobs the test gives it; the link's first path part is the company.</summary>
     private sealed class FakeBoards : IJobBoardReader, IBoardDetector
     {
         public List<BoardJob> Jobs { get; set; } = [];
+        /// <summary>The jobs of companies other than acme, by company.</summary>
+        public Dictionary<string, List<BoardJob>> OtherJobs { get; } = [];
         public HashSet<string> Failing { get; } = [];
         public string? DetectError { get; set; }
+        public string? Description { get; set; }
+
+        public Task<string?> DescribeAsync(JobBoardKind board, string slug, string externalId, CancellationToken ct) => Task.FromResult(Description);
 
         public Task<BoardRead> ReadAsync(JobBoardKind board, string slug, CancellationToken ct) =>
             Failing.Contains(slug)
                 ? throw new BoardException("The board is down.")
-                : Task.FromResult(new BoardRead(null, slug == "acme" ? Jobs.ToList() : []));
+                : Task.FromResult(new BoardRead(null, slug == "acme" ? Jobs.ToList() : OtherJobs.GetValueOrDefault(slug, [])));
 
         public Task<BoardRef> DetectAsync(string input, CancellationToken ct) =>
             DetectError is { } error

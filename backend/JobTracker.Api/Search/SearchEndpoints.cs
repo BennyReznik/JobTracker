@@ -5,13 +5,14 @@ using Microsoft.EntityFrameworkCore;
 namespace JobTracker.Api.Search;
 
 /// <summary>
-/// Job search (/api/search): the watched companies, the Found inbox and what to look for.
+/// Job search (/api/search): the watched companies, the Found inbox and its filter.
 /// The watched boards are read by JobWatcher.
 /// </summary>
 public static class SearchEndpoints
 {
     public record WatchInput(string? Input, string? Name);
     public record SkipInput(string? Reason);
+    public record AppliedInput(DateOnly? Applied);
 
     public static void MapSearchEndpoints(this RouteGroupBuilder api)
     {
@@ -54,17 +55,66 @@ public static class SearchEndpoints
 
         // ---- The Found inbox ----
 
-        search.MapGet("/found", async (AppDbContext db) =>
-            await db.FoundJobs.AsNoTracking()
-                .Where(f => f.State == FoundJobState.New)
-                .OrderByDescending(f => f.FoundUtc).ThenByDescending(f => f.PostedUtc)
-                .ToListAsync());
+        // Every job on the watched boards that isn't added or skipped, newest first. The filter is what the request
+        // says (nothing: no filter); the page asks for more with "Show more". companyId can be there several times, for several companies.
+        search.MapGet("/found", async (AppDbContext db, string? keywords, string? locations, string? exclude, string? workplace, Guid[] companyId, string? sort, int? take, JobMatcher matcher, CancellationToken ct) =>
+        {
+            var resume = matcher.Now();
+            var list = await FoundJobList.ReadAsync(db, new SearchFilter(keywords, locations, exclude, workplace), companyId, ct);
+            var most = Math.Clamp(take ?? 100, 1, 10_000);
+            // Best match first; jobs without a percentage last, each group newest first (the order they come in).
+            var jobs = sort == "match"
+                ? list.Jobs.Select(f => (Job: f, resume.Match(f).Percent)).OrderByDescending(j => j.Percent ?? -1).Take(most).ToList()
+                : list.Jobs.Take(most).Select(f => (Job: f, resume.Match(f).Percent)).ToList();
+            return new
+            {
+                list.Total,
+                Matching = list.Jobs.Count,
+                NotStated = list.LeftOutAsNotStated,
+                resume.HasResume,
+                Jobs = jobs.Select(j => FoundDto(j.Job, j.Percent)),
+            };
+        });
 
-        search.MapGet("/found/count", async (AppDbContext db) =>
-            new { count = await db.FoundJobs.CountAsync(f => f.State == FoundJobState.New) });
+        // One job, with its whole description and what matches the resume.
+        search.MapGet("/found/{id:guid}", async (Guid id, AppDbContext db, JobMatcher matcher, IJobBoardReader boards, CancellationToken ct) =>
+        {
+            var found = await db.FoundJobs.FirstOrDefaultAsync(f => f.Id == id, ct);
+            if (found is null) return Results.NotFound();
+            if (found.Description is null && await db.WatchedCompanies.AsNoTracking().FirstOrDefaultAsync(c => c.Id == found.WatchedCompanyId, ct) is { } company)
+            {
+                try
+                {
+                    if (await boards.DescribeAsync(company.Board, company.Slug, found.ExternalId, ct) is { } text)
+                    {
+                        found.SetDescription(text);
+                        found.Workplace = Workplaces.From(found.Workplace, found.Location, text);
+                        await db.SaveChangesAsync(ct);
+                    }
+                }
+                catch (Exception e) when (e is BoardException or System.Text.Json.JsonException or DbUpdateConcurrencyException)
+                {
+                    // Shown without its description; the posting's link still works.
+                }
+            }
+            var match = matcher.Now().Match(found);
+            return Results.Ok(new { Job = FoundDto(found, match.Percent), found.Description, Match = match });
+        });
+
+        // For the header button: the jobs that match the filter the user last used.
+        search.MapGet("/found/count", async (AppDbContext db, CancellationToken ct) =>
+        {
+            var settings = await db.SearchSettings.AsNoTracking().SingleAsync(ct);
+            return new { count = (await FoundJobList.ReadAsync(db, new SearchFilter(settings), [], ct)).Jobs.Count };
+        });
 
         search.MapPost("/found/{id:guid}/add", async (Guid id, AppDbContext db, CancellationToken ct) =>
             await FoundJobActions.AddAsync(db, id, ct) is { } job ? Results.Ok(job) : Results.NotFound());
+
+        // The user sent the application on the company's site (Job Tracker can't send it). Applied: the day, by their clock.
+        search.MapPost("/found/{id:guid}/applied", async (Guid id, AppliedInput input, AppDbContext db, CancellationToken ct) =>
+            await FoundJobActions.AppliedAsync(db, id, input.Applied ?? DateOnly.FromDateTime(DateTime.Now), ct) is { } job
+                ? Results.Ok(job) : Results.NotFound());
 
         search.MapPost("/found/{id:guid}/skip", async (Guid id, SkipInput input, AppDbContext db, CancellationToken ct) =>
         {
@@ -73,7 +123,7 @@ public static class SearchEndpoints
             return await FoundJobActions.SkipAsync(db, id, input.Reason, ct) is { } job ? Results.Ok(job) : Results.NotFound();
         });
 
-        // ---- What to look for ----
+        // ---- The filter last used, and how often to check ----
 
         search.MapGet("/settings", async (AppDbContext db) =>
             await db.SearchSettings.AsNoTracking().SingleAsync());
@@ -84,6 +134,7 @@ public static class SearchEndpoints
             settings.Keywords = Join(input.Keywords);
             settings.Locations = Join(input.Locations);
             settings.Exclude = Join(input.Exclude);
+            if (input.Workplace is not null) settings.Workplace = SearchFilter.WorkplaceChoice(input.Workplace);
             if (input.CheckEveryHours is { } hours) settings.CheckEveryHours = Math.Clamp(hours, 1, 24 * 7);
             await db.SaveChangesAsync();
             return Results.Ok(settings);
@@ -98,11 +149,28 @@ public static class SearchEndpoints
         c.Board,
         BoardLabel = JobBoardReader.Label(c.Board),
         c.Slug,
+        // Only the jobs there are read, e.g. "Israel"; null for everywhere.
+        Location = c.Board == JobBoardKind.Eightfold ? EightfoldSite.FromSlug(c.Slug)?.Location : null,
         c.CareersUrl,
         c.AddedUtc,
         c.LastCheckedUtc,
         c.LastError,
         c.LastJobCount,
+    };
+
+    /// <summary>A found job for the page: all but the whole description.</summary>
+    private static object FoundDto(FoundJob f, int? match) => new
+    {
+        f.Id,
+        f.Company,
+        f.Role,
+        f.Location,
+        f.Workplace,
+        f.Url,
+        f.PostedUtc,
+        f.Snippet,
+        f.FoundUtc,
+        Match = match,
     };
 
     /// <summary>A comma-separated setting, tidied: "a ,b,, c" -> "a, b, c".</summary>

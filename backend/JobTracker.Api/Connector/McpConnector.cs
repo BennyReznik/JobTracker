@@ -28,7 +28,7 @@ public static class McpConnector
         - When the user shares a job, also judge the fit: call get_resume and compare it with the posting. Give a short verdict (good fit, stretch or poor fit), the main strengths and gaps, and anything from their profile that rules it out, such as location or office days. Then offer three choices: apply with the resume only, have you draft a cover letter, or skip it.
         - Cover letters: short and plain, about 150-250 words, using only facts from the resume and profile. Never invent experience; if a claim isn't in the resume, ask the user first.
         - Add jobs with add_job, with the fit verdict, strengths and gaps in the notes. When they decide, set the status: applied (with the date) when they apply, or skipped with the reason in the notes. When they report news (an interview, a rejection or an offer), find the job with list_jobs and call update_job; use notesAppend for a dated line such as "Outcome: rejection received on 2026-12-01."
-        - Job Tracker also finds jobs: it watches companies' job boards (watch_company) and lists the new jobs that match the user's search in list_found_jobs. These are leads, not jobs the user chose: check their fit like any shared job, then add_found_job or skip_found_job as the user decides. Skipping always needs the user's reason.
+        - Job Tracker also finds jobs: it watches companies' job boards (watch_company) and lists all their jobs that aren't tracked yet in list_found_jobs, which filters them. These are leads, not jobs the user chose: check their fit like any shared job, then add_found_job or skip_found_job as the user decides. Skipping always needs the user's reason.
         - Afterwards, tell the user in a sentence or two what you saved and what is missing.
 
         {JobToolKit.FieldGuide}
@@ -161,21 +161,34 @@ public class JobMcpTools
     // ---- Job search: the Found inbox (see Search/) ----
 
     [McpServerTool(Name = "list_found_jobs", Title = "List jobs found on watched job boards", ReadOnly = true, Idempotent = true)]
-    [Description("The jobs Job Tracker found on the job boards of the companies the user watches, waiting for the user to add or skip them (id, company, role, location, remote, link, posted date and the start of the description), newest first. Also lists the watched companies.")]
-    public static async Task<string> ListFoundJobs(AppDbContext db, CancellationToken ct = default)
+    [Description("The jobs Job Tracker found on the job boards of the companies the user watches, waiting for the user to add or skip them (id, company, role, location, workplace, link, posted date, the start of the description, and match: a rough percentage of the job's skills that are in the resume, null when unknown; judge the fit yourself), newest first, at most 50 at a time. There can be hundreds, so filter. A filter left out is the one the user last used on the page; give an empty string for no filter. Also lists the watched companies.")]
+    public static async Task<string> ListFoundJobs(
+        AppDbContext db,
+        JobMatcher matcher,
+        [Description("Comma-separated words, any of them in the title or description, e.g. 'backend, C#'")] string? keywords = null,
+        [Description("Comma-separated places, any of them; 'remote' also matches remote jobs")] string? locations = null,
+        [Description("Comma-separated words; jobs with any of them in the title are left out")] string? exclude = null,
+        [Description("onSite, hybrid, remote, or notStated (the posting doesn't say); empty for all")] string? workplace = null,
+        [Description("How many matching jobs to pass over, to read on after the first 50")] int skip = 0,
+        CancellationToken ct = default)
     {
-        var found = await db.FoundJobs.AsNoTracking()
-            .Where(f => f.State == FoundJobState.New)
-            .OrderByDescending(f => f.FoundUtc).ThenByDescending(f => f.PostedUtc)
-            .Take(50)
-            .ToListAsync(ct);
+        var last = await db.SearchSettings.AsNoTracking().SingleAsync(ct);
+        var used = new { Keywords = keywords ?? last.Keywords, Locations = locations ?? last.Locations, Exclude = exclude ?? last.Exclude, Workplace = SearchFilter.WorkplaceChoice(workplace ?? last.Workplace) };
+        var list = await FoundJobList.ReadAsync(db, new SearchFilter(used.Keywords, used.Locations, used.Exclude, used.Workplace), [], ct);
+        var found = list.Jobs.Skip(Math.Max(0, skip)).Take(50);
+        var resume = matcher.Now();
         var companies = await db.WatchedCompanies.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
         return JsonSerializer.Serialize(new
         {
+            filter = used,
+            total = list.Total,
+            matching = list.Jobs.Count,
+            leftOutAsWorkplaceNotStated = list.LeftOutAsNotStated,
             found = found.Select(f => new
             {
-                f.Id, f.Company, f.Role, f.Location, f.Remote, f.Url,
+                f.Id, f.Company, f.Role, f.Location, Workplace = f.Workplace?.ToString(), f.Url,
                 Posted = f.PostedUtc?.ToString("yyyy-MM-dd"),
+                Match = resume.Match(f).Percent,
                 Description = f.Snippet,
             }),
             watching = companies.Select(c => new
@@ -214,7 +227,7 @@ public class JobMcpTools
     }
 
     [McpServerTool(Name = "watch_company", Title = "Watch a company's job board", Destructive = false)]
-    [Description("Have Job Tracker watch a company's job board: it reads it every few hours and lists new jobs that match the user's search in list_found_jobs. Give the company's careers page or a link to one of its jobs. Works for companies on Greenhouse, Lever, Ashby and SmartRecruiters.")]
+    [Description("Have Job Tracker watch a company's job board: it reads it every few hours and lists all its jobs in list_found_jobs. Give the company's careers page or a link to one of its jobs. Works for companies on Greenhouse, Lever, Ashby, SmartRecruiters and Eightfold (Microsoft, NVIDIA). For Eightfold add the location to the link (https://jobs.nvidia.com/careers?location=Israel); without one only the newest 500 jobs are read.")]
     public static async Task<string> WatchCompany(
         JobWatcher watcher,
         [Description("The company's careers page, or a link to one of its jobs")] string link,
@@ -225,7 +238,7 @@ public class JobMcpTools
         {
             var (company, check) = await watcher.WatchAsync(link, name, ct);
             return $"Watching {company.Name} on {JobBoardReader.Label(company.Board)}: {company.LastJobCount ?? 0} open jobs, "
-                + $"{check.NewJobs} matching the search are now in list_found_jobs.";
+                + $"{check.NewJobs} not tracked yet are now in list_found_jobs.";
         }
         catch (BoardException e)
         {

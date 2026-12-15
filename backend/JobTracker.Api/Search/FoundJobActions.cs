@@ -9,13 +9,25 @@ public static class FoundJobActions
 {
     /// <summary>Adds a found job to the list as Wishlist. Already added or skipped: the job it became.</summary>
     public static async Task<Job?> AddAsync(AppDbContext db, Guid id, CancellationToken ct) =>
-        await TrackAsync(db, id, JobStatus.Wishlist, null, ct);
+        await TrackAsync(db, id, JobStatus.Wishlist, null, null, ct);
+
+    /// <summary>The user applied: adds it to the list as Applied on that day. Saved as Wishlist before: that one is now Applied.</summary>
+    public static async Task<Job?> AppliedAsync(AppDbContext db, Guid id, DateOnly applied, CancellationToken ct)
+    {
+        var job = await TrackAsync(db, id, JobStatus.Applied, null, applied, ct);
+        if (job is not { Status: JobStatus.Wishlist }) return job;
+        job.Status = JobStatus.Applied;
+        job.Applied = applied;
+        job.UpdatedUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return job;
+    }
 
     /// <summary>Adds a found job to the list as Skipped, with the reason in its notes, so it's known why later.</summary>
     public static async Task<Job?> SkipAsync(AppDbContext db, Guid id, string reason, CancellationToken ct) =>
-        await TrackAsync(db, id, JobStatus.Skipped, reason.Trim(), ct);
+        await TrackAsync(db, id, JobStatus.Skipped, reason.Trim(), null, ct);
 
-    private static async Task<Job?> TrackAsync(AppDbContext db, Guid id, JobStatus status, string? reason, CancellationToken ct)
+    private static async Task<Job?> TrackAsync(AppDbContext db, Guid id, JobStatus status, string? reason, DateOnly? applied, CancellationToken ct)
     {
         var found = await db.FoundJobs.FirstOrDefaultAsync(f => f.Id == id, ct);
         if (found is null) return null;
@@ -32,7 +44,7 @@ public static class FoundJobActions
         }.Where(p => !string.IsNullOrWhiteSpace(p)));
 
         var job = new Job();
-        JobRules.Apply(job, new JobInput(found.Company, found.Role, status, null, null, null, found.Url, notes, found.Location,
+        JobRules.Apply(job, new JobInput(found.Company, found.Role, status, applied, null, null, found.Url, notes, found.Location,
             null, null, null, null, null, null));
         db.Jobs.Add(job);
         found.State = status == JobStatus.Skipped ? FoundJobState.Skipped : FoundJobState.Added;

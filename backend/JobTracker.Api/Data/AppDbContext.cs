@@ -50,6 +50,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Role).HasMaxLength(300);
             e.Property(x => x.Url).HasMaxLength(2000);
             e.Property(x => x.Snippet).HasMaxLength(1000);
+            e.Property(x => x.Workplace).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.State).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => new { x.WatchedCompanyId, x.ExternalId }).IsUnique();
             e.HasIndex(x => x.State);

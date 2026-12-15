@@ -7,6 +7,8 @@ public enum JobBoardKind
     Lever,
     Ashby,
     SmartRecruiters,
+    /// <summary>Large companies' careers sites (Microsoft, NVIDIA); see Search/Eightfold.cs.</summary>
+    Eightfold,
 }
 
 /// <summary>A company whose job board Job Tracker reads every few hours (see Search/JobWatcher.cs).</summary>
@@ -15,7 +17,7 @@ public class WatchedCompany
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public JobBoardKind Board { get; set; }
-    /// <summary>The company's id on its board, such as "stripe" in boards.greenhouse.io/stripe.</summary>
+    /// <summary>The company's id on its board, such as "stripe" in boards.greenhouse.io/stripe. For Eightfold, see EightfoldSite.</summary>
     public string Slug { get; set; } = "";
     /// <summary>What the user pasted: a careers page or a job-board link.</summary>
     public string? CareersUrl { get; set; }
@@ -38,7 +40,15 @@ public enum FoundJobState
     Skipped,
 }
 
-/// <summary>A job from a watched company's board that matched the search, waiting to be added or skipped.</summary>
+/// <summary>Where a job is done; null on a job means the posting doesn't say (see Search/Workplaces.cs).</summary>
+public enum Workplace
+{
+    OnSite,
+    Hybrid,
+    Remote,
+}
+
+/// <summary>A job from a watched company's board, waiting to be added or skipped. Every job on the board is kept; the filter applies when they are listed.</summary>
 public class FoundJob
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -48,20 +58,28 @@ public class FoundJob
     public string Company { get; set; } = "";
     public string Role { get; set; } = "";
     public string? Location { get; set; }
-    public bool? Remote { get; set; }
+    public Workplace? Workplace { get; set; }
     public string Url { get; set; } = "";
     public DateTime? PostedUtc { get; set; }
     /// <summary>The start of the description, as plain text.</summary>
     public string? Snippet { get; set; }
+    /// <summary>The whole description as plain text, for the keyword filter.</summary>
+    public string? Description { get; set; }
     public DateTime FoundUtc { get; set; } = DateTime.UtcNow;
     public FoundJobState State { get; set; } = FoundJobState.New;
     /// <summary>The tracked job it became when added or skipped.</summary>
     public Guid? JobId { get; set; }
+
+    public void SetDescription(string? text)
+    {
+        Description = text;
+        Snippet = Search.Text.Snippet(text);
+    }
 }
 
 /// <summary>
-/// Single-row table: what to look for on the watched boards. Each list is comma-separated; an empty list
-/// lets every job through.
+/// Single-row table: the filter last used on the found jobs, and how often to read the boards. Each list is
+/// comma-separated; an empty list lets every job through.
 /// </summary>
 public class SearchSettings
 {
@@ -72,7 +90,9 @@ public class SearchSettings
     public string Locations { get; set; } = "";
     /// <summary>Words that drop a job when its role contains them (such as "senior staff, intern").</summary>
     public string Exclude { get; set; } = "";
+    /// <summary>"onSite", "hybrid", "remote", "notStated" (the posting doesn't say), or empty for all.</summary>
+    public string Workplace { get; set; } = "";
     public int CheckEveryHours { get; set; } = 6;
 }
 
-public record SearchSettingsInput(string? Keywords, string? Locations, string? Exclude, int? CheckEveryHours);
+public record SearchSettingsInput(string? Keywords, string? Locations, string? Exclude, int? CheckEveryHours, string? Workplace = null);

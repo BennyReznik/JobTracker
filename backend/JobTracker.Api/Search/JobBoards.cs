@@ -6,8 +6,8 @@ using JobTracker.Api.Models;
 
 namespace JobTracker.Api.Search;
 
-/// <summary>One job as a board lists it. Description is plain text (or null when the board's list has none).</summary>
-public record BoardJob(string ExternalId, string Role, string? Location, bool? Remote, string Url, DateTime? PostedUtc, string? Description);
+/// <summary>One job as a board lists it. Workplace only when the board has a field for it. Description is plain text (or null when the board's list has none).</summary>
+public record BoardJob(string ExternalId, string Role, string? Location, Workplace? Workplace, string Url, DateTime? PostedUtc, string? Description);
 
 /// <summary>A board's answer: the company's name if the board gives it, and its open jobs.</summary>
 public record BoardRead(string? CompanyName, IReadOnlyList<BoardJob> Jobs);
@@ -19,6 +19,9 @@ public class BoardException(string message) : Exception(message);
 public interface IJobBoardReader
 {
     Task<BoardRead> ReadAsync(JobBoardKind board, string slug, CancellationToken ct);
+
+    /// <summary>One job's description, for a board whose list has none (SmartRecruiters, Eightfold); null for the others.</summary>
+    Task<string?> DescribeAsync(JobBoardKind board, string slug, string externalId, CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
 /// <summary>
@@ -38,11 +41,15 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
         _ => board.ToString(),
     };
 
-    // SmartRecruiters lists 100 jobs a page; a very large company can have thousands. Ten pages is plenty to watch.
-    private const int SmartRecruitersPages = 10;
+    // SmartRecruiters lists 100 jobs a page and a very large company has thousands. The limit only stops a list that never ends.
+    private const int SmartRecruitersPages = 200;
+
+    /// <summary>How to wait between requests; the tests don't.</summary>
+    public Func<TimeSpan, CancellationToken, Task> Wait { get; init; } = Task.Delay;
 
     public async Task<BoardRead> ReadAsync(JobBoardKind board, string slug, CancellationToken ct)
     {
+        if (board == JobBoardKind.Eightfold) return await ReadEightfoldAsync(slug, ct);
         if (!IsValidSlug(slug)) throw new BoardException($"\"{slug}\" isn't a company id on {Label(board)}.");
         var s = Uri.EscapeDataString(slug);
         switch (board)
@@ -71,7 +78,30 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
         }
     }
 
-    private async Task<string> GetAsync(JobBoardKind board, string url, CancellationToken ct)
+    private async Task<BoardRead> ReadEightfoldAsync(string slug, CancellationToken ct)
+    {
+        var site = EightfoldSite.FromSlug(slug) ?? throw new BoardException($"\"{slug}\" isn't a careers site on Eightfold.");
+        var jobs = new List<BoardJob>();
+        while (true)
+        {
+            var read = site.Parse(await GetAsync(JobBoardKind.Eightfold, site.ListUrl(jobs.Count), ct, waits: [5, 10, 20, 30, 60]), out var total);
+            jobs.AddRange(read.Jobs);
+            if (read.Jobs.Count == 0 || jobs.Count >= total || (site.Location is null && jobs.Count >= EightfoldSite.MostJobs)) break;
+            await Wait(TimeSpan.FromSeconds(1), ct);
+        }
+        return new(site.CompanyName, jobs);
+    }
+
+    public async Task<string?> DescribeAsync(JobBoardKind board, string slug, string externalId, CancellationToken ct) =>
+        board == JobBoardKind.Eightfold && EightfoldSite.FromSlug(slug) is { } site
+            ? EightfoldSite.ParseJob(await GetAsync(board, site.JobUrl(externalId), ct, waits: [2, 5]))
+        : board == JobBoardKind.SmartRecruiters && IsValidSlug(slug)
+            ? ParseSmartRecruitersJob(await GetAsync(board,
+                $"https://api.smartrecruiters.com/v1/companies/{Uri.EscapeDataString(slug)}/postings/{Uri.EscapeDataString(externalId)}", ct))
+            : null;
+
+    /// <summary>waits: how many seconds to wait, each time the site says it's asked too often, before asking again.</summary>
+    private async Task<string> GetAsync(JobBoardKind board, string url, CancellationToken ct, int[]? waits = null, int tried = 0)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd($"JobTracker/{AppInfo.Version}");
@@ -86,6 +116,13 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
         {
             if (response.StatusCode == HttpStatusCode.NotFound)
                 throw new BoardException($"{Label(board)} has no job board with that company id. It may have moved to another system.");
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && tried < waits?.Length)
+            {
+                var asked = response.Headers.RetryAfter?.Delta ?? TimeSpan.Zero;
+                var wait = TimeSpan.FromSeconds(Math.Clamp(asked.TotalSeconds, waits[tried], 120));
+                await Wait(wait, ct);
+                return await GetAsync(board, url, ct, waits, tried + 1);
+            }
             if (!response.IsSuccessStatusCode)
                 throw new BoardException($"{Label(board)} answered {(int)response.StatusCode}. Job Tracker tries again at the next check.");
             return await response.Content.ReadAsStringAsync(ct);
@@ -106,7 +143,7 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
             var location = j.TryGetProperty("location", out var loc) && loc.ValueKind == JsonValueKind.Object ? Str(loc, "name") : null;
             // The description is HTML, escaped once more ("&lt;p&gt;").
             var content = Str(j, "content") is { } c ? Text.FromHtml(WebUtility.HtmlDecode(c)) : null;
-            jobs.Add(new(id, Str(j, "title") ?? "", location, RemoteFrom(location), url,
+            jobs.Add(new(id, Str(j, "title") ?? "", location, null, url,
                 Date(Str(j, "first_published") ?? Str(j, "updated_at")), content));
         }
         return new(company, jobs);
@@ -123,13 +160,18 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
             var url = Str(j, "hostedUrl");
             if (id is null || url is null) continue;
             var location = j.TryGetProperty("categories", out var cat) && cat.ValueKind == JsonValueKind.Object ? Str(cat, "location") : null;
-            bool? remote = Str(j, "workplaceType") switch { "remote" => true, "onsite" or "hybrid" => false, _ => RemoteFrom(location) };
+            var workplace = WorkplaceType(j);
             DateTime? posted = j.TryGetProperty("createdAt", out var created) && created.TryGetInt64(out var ms)
                 ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime : null;
-            jobs.Add(new(id, Str(j, "text") ?? "", location, remote, url, posted, Text.Clean(Str(j, "descriptionPlain"))));
+            jobs.Add(new(id, Str(j, "text") ?? "", location, workplace, url, posted, LeverDescription(j)));
         }
         return new(null, jobs);
     }
+
+    /// <summary>Lever keeps the introduction, the lists (such as the requirements) and the closing part apart.</summary>
+    private static string? LeverDescription(JsonElement job) => Text.Clean(string.Join("\n\n",
+        Array(job, "lists").Select(l => $"{Str(l, "text")}\n{Text.FromHtml(Str(l, "content"))}")
+            .Prepend(Str(job, "descriptionPlain")).Append(Str(job, "additionalPlain"))));
 
     public static BoardRead ParseAshby(string json)
     {
@@ -142,9 +184,9 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
             var url = Str(j, "jobUrl");
             if (id is null || url is null) continue;
             var location = Str(j, "location");
-            bool? remote = j.TryGetProperty("isRemote", out var r) && r.ValueKind is JsonValueKind.True or JsonValueKind.False
-                ? r.GetBoolean() : RemoteFrom(location);
-            jobs.Add(new(id, (Str(j, "title") ?? "").Trim(), location, remote, url, Date(Str(j, "publishedAt")), Text.Clean(Str(j, "descriptionPlain"))));
+            // Companies also set isRemote on hybrid jobs, so it only counts without a workplace type.
+            var workplace = WorkplaceType(j) ?? (True(j, "isRemote") ? Workplace.Remote : null);
+            jobs.Add(new(id, (Str(j, "title") ?? "").Trim(), location, workplace, url, Date(Str(j, "publishedAt")), Text.Clean(Str(j, "descriptionPlain"))));
         }
         return new(null, jobs);
     }
@@ -161,16 +203,29 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
             if (id is null) continue;
             if (j.TryGetProperty("company", out var c) && c.ValueKind == JsonValueKind.Object) company ??= Str(c, "name");
             string? location = null;
-            bool? remote = null;
+            Workplace? workplace = null;
             if (j.TryGetProperty("location", out var loc) && loc.ValueKind == JsonValueKind.Object)
             {
                 location = Str(loc, "fullLocation") ?? string.Join(", ", new[] { Str(loc, "city"), Str(loc, "country") }.Where(x => x is not null));
-                if (loc.TryGetProperty("remote", out var r) && r.ValueKind is JsonValueKind.True or JsonValueKind.False) remote = r.GetBoolean();
+                workplace = True(loc, "remote") ? Workplace.Remote : True(loc, "hybrid") ? Workplace.Hybrid
+                    : loc.TryGetProperty("hybrid", out _) ? Workplace.OnSite : null;
             }
-            jobs.Add(new(id, Str(j, "name") ?? "", location, remote ?? RemoteFrom(location),
+            jobs.Add(new(id, Str(j, "name") ?? "", location, workplace,
                 $"https://jobs.smartrecruiters.com/{Uri.EscapeDataString(slug)}/{Uri.EscapeDataString(id)}", Date(Str(j, "releasedDate")), null));
         }
         return new(company, jobs);
+    }
+
+    /// <summary>One SmartRecruiters job: the parts of its ad, each under its title.</summary>
+    public static string? ParseSmartRecruitersJob(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("jobAd", out var ad) || ad.ValueKind != JsonValueKind.Object
+            || !ad.TryGetProperty("sections", out var sections) || sections.ValueKind != JsonValueKind.Object) return null;
+        return Text.Clean(string.Join("\n\n", new[] { "jobDescription", "qualifications", "additionalInformation", "companyDescription" }
+            .Where(n => sections.TryGetProperty(n, out var s) && s.ValueKind == JsonValueKind.Object && Str(s, "text") is not null)
+            .Select(n => sections.GetProperty(n))
+            .Select(s => $"{Str(s, "title")}\n{Text.FromHtml(Str(s, "text"))}")));
     }
 
     private static IEnumerable<JsonElement> Array(JsonElement root, string name) =>
@@ -184,8 +239,16 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
         DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
             ? d.UtcDateTime : null;
 
-    private static bool? RemoteFrom(string? location) =>
-        location is not null && location.Contains("remote", StringComparison.OrdinalIgnoreCase) ? true : null;
+    private static bool True(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    /// <summary>Lever's and Ashby's field: "onsite"/"OnSite", "hybrid", "remote"; also "unspecified".</summary>
+    private static Workplace? WorkplaceType(JsonElement job) => Str(job, "workplaceType")?.ToLowerInvariant() switch
+    {
+        "onsite" or "on-site" => Workplace.OnSite,
+        "hybrid" => Workplace.Hybrid,
+        "remote" => Workplace.Remote,
+        _ => null,
+    };
 }
 
 /// <summary>Plain text from job descriptions.</summary>

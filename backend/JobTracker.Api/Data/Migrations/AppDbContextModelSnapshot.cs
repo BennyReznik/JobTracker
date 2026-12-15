@@ -54,6 +54,9 @@ namespace JobTracker.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ExternalId")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -70,9 +73,6 @@ namespace JobTracker.Api.Data.Migrations
 
                     b.Property<DateTime?>("PostedUtc")
                         .HasColumnType("TEXT");
-
-                    b.Property<bool?>("Remote")
-                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -94,6 +94,10 @@ namespace JobTracker.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("WatchedCompanyId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Workplace")
+                        .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -196,6 +200,10 @@ namespace JobTracker.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Workplace")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.ToTable("SearchSettings");
@@ -207,7 +215,8 @@ namespace JobTracker.Api.Data.Migrations
                             CheckEveryHours = 6,
                             Exclude = "",
                             Keywords = "",
-                            Locations = ""
+                            Locations = "",
+                            Workplace = ""
                         });
                 });
 

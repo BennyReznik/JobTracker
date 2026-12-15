@@ -1,3 +1,4 @@
+using System.Net;
 using JobTracker.Api.Models;
 using JobTracker.Api.Search;
 
@@ -24,7 +25,7 @@ public class JobBoardsTests
         Assert.Equal("https://acme.example/jobs?gh_jid=101", job.Url);
         Assert.Equal(new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc), job.PostedUtc);
         Assert.Equal("About us\nWe build & ship.\nC#\nSQL", job.Description);
-        Assert.Null(job.Remote);
+        Assert.Null(job.Workplace);
     }
 
     [Fact]
@@ -40,11 +41,35 @@ public class JobBoardsTests
         Assert.Collection(read.Jobs,
             j =>
             {
-                Assert.Equal(("a1", "Platform Engineer", true), (j.ExternalId, j.Role, j.Remote));
+                Assert.Equal(("a1", "Platform Engineer", Workplace.Remote), (j.ExternalId, j.Role, j.Workplace));
                 Assert.Equal("Build things.\n\nWell.", j.Description);
                 Assert.Equal(new DateTime(2025, 12, 1, 10, 0, 0, DateTimeKind.Utc), j.PostedUtc);
             },
-            j => Assert.Equal(false, j.Remote));
+            j => Assert.Equal(Workplace.OnSite, j.Workplace));
+    }
+
+    [Fact]
+    public void A_Lever_description_has_its_requirement_lists()
+    {
+        var read = JobBoardReader.ParseLever("""
+            [{"id":"a1","text":"Engineer","hostedUrl":"https://jobs.lever.co/acme/a1","descriptionPlain":"About us.",
+              "lists":[{"text":"Requirements","content":"<li>C#</li><li>SQL</li>"}],"additionalPlain":"Apply now."}]
+            """);
+        Assert.Equal("About us.\n\nRequirements\nC#\nSQL\n\nApply now.", read.Jobs[0].Description);
+    }
+
+    [Fact]
+    public void Reads_one_SmartRecruiters_job()
+    {
+        var text = JobBoardReader.ParseSmartRecruitersJob("""
+            {"id":"1","jobAd":{"sections":{
+              "companyDescription":{"title":"Company","text":"<p>We build.</p>"},
+              "jobDescription":{"title":"Job","text":"<p>Write C#.</p>"},
+              "qualifications":{"title":"Qualifications","text":"<ul><li>SQL</li></ul>"},
+              "additionalInformation":{"title":"More"}}}}
+            """);
+        Assert.Equal("Job\nWrite C#.\n\nQualifications\nSQL\n\nCompany\nWe build.", text);
+        Assert.Null(JobBoardReader.ParseSmartRecruitersJob("""{"id":"1"}"""));
     }
 
     [Fact]
@@ -52,13 +77,13 @@ public class JobBoardsTests
     {
         var read = JobBoardReader.ParseAshby("""
             {"jobs":[
-              {"id":"x1","title":" Data Engineer ","location":"Tel Aviv","isRemote":false,"isListed":true,
+              {"id":"x1","title":" Data Engineer ","location":"Tel Aviv","isRemote":true,"workplaceType":"Hybrid","isListed":true,
                "jobUrl":"https://jobs.ashbyhq.com/acme/x1","publishedAt":"2026-11-30T09:00:00.000+00:00","descriptionPlain":"Data."},
               {"id":"x2","title":"Hidden","isListed":false,"jobUrl":"https://jobs.ashbyhq.com/acme/x2"}]}
             """);
 
         var job = Assert.Single(read.Jobs);
-        Assert.Equal(("x1", "Data Engineer", "Tel Aviv", false), (job.ExternalId, job.Role, job.Location, job.Remote));
+        Assert.Equal(("x1", "Data Engineer", "Tel Aviv", Workplace.Hybrid), (job.ExternalId, job.Role, job.Location, job.Workplace));
         Assert.Equal("https://jobs.ashbyhq.com/acme/x1", job.Url);
     }
 
@@ -74,7 +99,7 @@ public class JobBoardsTests
         Assert.Equal(250, total);
         Assert.Equal("Acme Ltd", read.CompanyName);
         var job = Assert.Single(read.Jobs);
-        Assert.Equal(("744000", "QA Engineer", "Springfield, Israel", true), (job.ExternalId, job.Role, job.Location, job.Remote));
+        Assert.Equal(("744000", "QA Engineer", "Springfield, Israel", Workplace.Remote), (job.ExternalId, job.Role, job.Location, job.Workplace));
         Assert.Equal("https://jobs.smartrecruiters.com/Acme/744000", job.Url);
     }
 
@@ -104,6 +129,78 @@ public class JobBoardsTests
     [InlineData("https://www.linkedin.com/jobs/view/123")]
     public void Other_links_are_not_a_board(string link) =>
         Assert.Null(BoardDetector.FromLink(new Uri(link)));
+
+    [Theory]
+    [InlineData("https://jobs.nvidia.com/careers?location=Israel", "jobs.nvidia.com/nvidia.com/Israel")]
+    [InlineData("https://jobs.nvidia.com/careers/job/893398291951", "jobs.nvidia.com/nvidia.com/")]
+    [InlineData("https://jobs.careers.microsoft.com/global/en/search?location=Tel%20Aviv", "apply.careers.microsoft.com/microsoft.com/Tel%20Aviv")]
+    public void Recognises_an_Eightfold_site_and_its_location(string link, string slug)
+    {
+        Assert.Equal(new BoardRef(JobBoardKind.Eightfold, slug), BoardDetector.FromLink(new Uri(link)));
+        Assert.Equal(slug, EightfoldSite.FromSlug(slug)!.Slug);
+    }
+
+    [Theory]
+    [InlineData("localhost/acme.com/")]
+    [InlineData("127.0.0.1/acme.com/")]
+    [InlineData("jobs.acme.com/acme.com&x=1/")]
+    [InlineData("acme")]
+    public void Other_text_is_not_an_Eightfold_site(string slug) => Assert.Null(EightfoldSite.FromSlug(slug));
+
+    [Fact]
+    public void Recognises_any_Eightfold_careers_page()
+    {
+        const string html = "<script src=\"https://app.eightfold.ai/x.js\"></script><code>{&#34;domain&#34;: &#34;acme.com&#34;, &#34;configs&#34;: {}}</code>";
+        Assert.Equal("careers.acme.com/acme.com/Springfield", EightfoldSite.FromPage(new Uri("https://careers.acme.com/careers?location=Springfield"), html)!.Slug);
+        Assert.Null(EightfoldSite.FromPage(new Uri("https://careers.acme.com/"), "<p>Jobs</p>"));
+    }
+
+    [Fact]
+    public async Task Reads_every_page_of_an_Eightfold_site_and_waits_when_asked_to()
+    {
+        static string Page(int start, int count) => "{\"data\":{\"count\":12,\"positions\":[" + string.Join(",", Enumerable.Range(start, count).Select(i =>
+            $$"""{"id":{{1000000 + i}},"name":"Engineer {{i}}","locations":["Israel, Tel Aviv","Israel, Springfield"],"postedTs":1797292800,"workLocationOption":"hybrid"}""")) + "]}}";
+        var asked = new List<string>();
+        var waits = new List<double>();
+        var answers = new Queue<(HttpStatusCode, string)>(
+            [(HttpStatusCode.OK, Page(0, 10)), (HttpStatusCode.TooManyRequests, ""), (HttpStatusCode.TooManyRequests, ""), (HttpStatusCode.OK, Page(10, 2))]);
+        var reader = new JobBoardReader(new HttpClient(new Answers(r =>
+        {
+            asked.Add(r.RequestUri!.AbsoluteUri);
+            var (code, body) = answers.Dequeue();
+            return new HttpResponseMessage(code) { Content = new StringContent(body) };
+        }))) { Wait = (t, _) => { waits.Add(t.TotalSeconds); return Task.CompletedTask; } };
+
+        var read = await reader.ReadAsync(JobBoardKind.Eightfold, "jobs.acme.com/acme.com/Israel", CancellationToken.None);
+
+        Assert.Equal("Acme", read.CompanyName);
+        Assert.Equal(12, read.Jobs.Count);
+        Assert.Equal(("1000000", "Engineer 0", "Israel, Tel Aviv; Israel, Springfield", Workplace.Hybrid, "https://jobs.acme.com/careers/job/1000000"),
+            (read.Jobs[0].ExternalId, read.Jobs[0].Role, read.Jobs[0].Location, read.Jobs[0].Workplace, read.Jobs[0].Url));
+        Assert.Equal("https://jobs.acme.com/api/pcsx/search?domain=acme.com&query=&location=Israel&sort_by=timestamp&start=0", asked[0]);
+        Assert.EndsWith("start=10", asked[^1]);
+        Assert.Equal([1, 5, 10], waits);
+    }
+
+    [Fact]
+    public async Task Reads_an_Eightfold_description_and_gives_up_politely()
+    {
+        var reader = new JobBoardReader(new HttpClient(new Answers(r => new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent("""{"data":{"id":1,"jobDescription":"<p>Write C#.</p><ul><li>SQL</li></ul>"}}""") })));
+        Assert.Equal("Write C#.\nSQL", await reader.DescribeAsync(JobBoardKind.Eightfold, "jobs.acme.com/acme.com/", "1", CancellationToken.None));
+
+        var calls = 0;
+        var busy = new JobBoardReader(new HttpClient(new Answers(_ => { calls++; return new HttpResponseMessage(HttpStatusCode.TooManyRequests); })))
+            { Wait = (_, _) => Task.CompletedTask };
+        var e = await Assert.ThrowsAsync<BoardException>(() => busy.ReadAsync(JobBoardKind.Eightfold, "jobs.acme.com/acme.com/", CancellationToken.None));
+        Assert.Contains("429", e.Message);
+        Assert.Equal(6, calls);
+    }
+
+    private sealed class Answers(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(answer(request));
+    }
 
     [Fact]
     public void Finds_the_board_in_a_careers_page()
@@ -154,11 +251,11 @@ public class JobBoardsTests
 
 public class SearchFilterTests
 {
-    private static BoardJob Job(string role, string? location = null, bool? remote = null, string? description = null) =>
-        new("1", role, location, remote, "https://jobs.example/1", null, description);
+    private static FoundJob Job(string role, string? location = null, bool remote = false, string? description = null) =>
+        new() { Role = role, Location = location, Workplace = remote ? Workplace.Remote : null, Description = description };
 
     private static SearchFilter Filter(string keywords = "", string locations = "", string exclude = "") =>
-        new(new SearchSettings { Keywords = keywords, Locations = locations, Exclude = exclude });
+        new(keywords, locations, exclude);
 
     [Fact]
     public void Empty_settings_let_every_job_through() =>
@@ -206,5 +303,42 @@ public class SearchFilterTests
         Assert.Equal(new TrackedJob(skipped.Id, JobStatus.Skipped), tracked.Find(" acme ", "backend engineer", null));
         Assert.Equal(applied.Id, tracked.Find("Other Ltd", "Developer", "http://www.jobs.lever.co/other/a1")?.Id);
         Assert.Null(tracked.Find("Acme", "Frontend Engineer", "https://jobs.lever.co/acme/x"));
+    }
+
+    [Theory]
+    // Greenhouse: the company's own page, the application form, and a page with only the number.
+    [InlineData("https://www.acme.example/job/4000000001/backend-engineer?gh_jid=4000000001", "4000000001")]
+    [InlineData("https://job-boards.greenhouse.io/embed/job_app?for=acme&token=8000000003", "8000000003")]
+    [InlineData("https://www.acme.example/careers-post/4000000002/", "4000000002")]
+    // Lever, Ashby and SmartRecruiters.
+    [InlineData("https://jobs.lever.co/acme/8A6A1463-8425-4161-a504-9378cc83a903/apply", "8a6a1463-8425-4161-a504-9378cc83a903")]
+    [InlineData("https://jobs.smartrecruiters.com/Acme/744000167024609-backend-engineer", "744000167024609")]
+    public void Knows_a_tracked_job_by_the_job_id_in_another_link(string trackedUrl, string externalId)
+    {
+        var job = new Job { Company = "Acme", Role = "Backend Engineer (Payments)", Url = trackedUrl };
+        var tracked = new TrackedJobs([job]);
+
+        Assert.Equal(job.Id, tracked.Find("Acme, Inc.", "Backend Engineer", "https://board.example/x", externalId)?.Id);
+        Assert.Null(tracked.Find("Acme, Inc.", "Backend Engineer", "https://board.example/x", "9999999999"));
+    }
+
+    [Fact]
+    public void A_number_in_another_companys_link_is_not_the_same_job()
+    {
+        var tracked = new TrackedJobs([new Job { Company = "Other", Role = "Dev", Url = "https://www.linkedin.com/jobs/view/4000000002" }]);
+        Assert.Null(tracked.Find("Acme", "Dev", "https://board.example/x", "4000000002"));
+    }
+
+    [Theory]
+    [InlineData("Acme, Inc.")]
+    [InlineData("Acme Ltd.")]
+    [InlineData("ACME (a Contoso company)")]
+    public void Knows_a_company_written_differently(string name)
+    {
+        var job = new Job { Company = "Acme", Role = "C# Developer" };
+        var tracked = new TrackedJobs([job]);
+        Assert.Equal(job.Id, tracked.Find(name, "C# Developer", null)?.Id);
+        Assert.Null(tracked.Find(name, "C++ Developer", null));
+        Assert.Null(tracked.Find("Acme Labs", "C# Developer", null));
     }
 }

@@ -1,11 +1,18 @@
 <header class="top">
   <h1>Job Search Tracker</h1>
-  <div class="top-actions">
-    <button (click)="refresh()" title="Show the latest changes">↻ Refresh</button>
-    <button (click)="profileOpen.set(true)" title="About you and your resume, for the AI">👤 Your profile</button>
-    <button (click)="foundOpen.set(true)" title="New jobs from the job boards of companies you watch">
-      🔎 Found @if (foundCount()) { <span class="found-count">{{ foundCount() }}</span> }
+  <nav class="pages" aria-label="Pages">
+    <button [class.active]="page() === 'board'" [attr.aria-current]="page() === 'board' ? 'page' : null" (click)="show('board')" title="All jobs on the websites you chose">
+      Job board @if (foundCount()) { <span class="page-count">{{ foundCount() }}</span> }
     </button>
+    <button [class.active]="page() === 'tracker'" [attr.aria-current]="page() === 'tracker' ? 'page' : null" (click)="show('tracker')" title="The jobs you saved, applied to or skipped">
+      Tracker @if (jobs().length) { <span class="page-count">{{ jobs().length }}</span> }
+    </button>
+  </nav>
+  <div class="top-actions">
+    @if (page() === 'tracker') {
+      <button (click)="refresh()" title="Show the latest changes">↻ Refresh</button>
+    }
+    <button (click)="profileOpen.set(true)" title="About you and your resume, for the AI">👤 Your profile</button>
     <span class="hint-anchor">
       <button
         (click)="chatOpen.set(!chatOpen())"
@@ -31,7 +38,9 @@
     @if (standalone()) {
       <button (click)="settingsOpen.set(true)" title="Where updates go, and where your data is kept">⚙ Settings</button>
     }
-    <button class="primary" (click)="openNew()">+ Add job</button>
+    @if (page() === 'tracker') {
+      <button class="primary" (click)="openNew()">+ Add job</button>
+    }
   </div>
 </header>
 
@@ -44,28 +53,19 @@
   />
 }
 
-@if (foundOpen()) {
-  <app-found
-    (close)="foundOpen.set(false)"
-    (jobsChanged)="refresh()"
-    (countChanged)="foundCount.set($event)"
-    (checkFit)="checkFit($event)"
-  />
-}
-
 @if (connectOpen()) {
   <app-connect-ai (close)="connectOpen.set(false); refresh()" />
 }
 
 @if (profileOpen()) {
-  <app-profile (close)="profileOpen.set(false)" />
+  <app-profile (close)="profileClosed()" />
 }
 
 @if (settingsOpen()) {
   <app-update-settings (close)="settingsOpen.set(false)" />
 }
 
-<main>
+<main [class.with-chat]="chatOpen()">
   @if (stopped() && !updating()) {
     <div class="error" role="alert">Job Tracker has stopped. Start it again to keep working; this page reconnects by itself.</div>
   }
@@ -82,6 +82,15 @@
     <app-update-bar [update]="u" (later)="updateLater()" (openSettings)="settingsOpen.set(true)" (updating)="updating.set($event)" />
   }
 
+  @if (page() === 'board') {
+    <app-board
+      (jobsChanged)="refresh()"
+      (countChanged)="foundCount.set($event)"
+      (checkFit)="checkFit($event)"
+      (openProfile)="profileOpen.set(true)"
+      (openInTracker)="showInTracker($event)"
+    />
+  } @else {
   <section class="stats">
     <button class="stat" [class.active]="filter() === 'all'" (click)="setFilter('all')">
       <strong>{{ counts()['all'] }}</strong><span>All</span>
@@ -137,7 +146,7 @@
 
   <section class="list">
     @for (j of visible(); track j.id) {
-      <article class="card" (click)="openEdit(j)">
+      <article class="card" [id]="'job-' + j.id" [class.highlighted]="highlighted() === j.id" (click)="openEdit(j)">
         <div class="row">
           <div>
             <h2>{{ j.company }}</h2>
@@ -181,6 +190,7 @@
       </article>
     }
   </section>
+  }
 </main>
 
 @if (dialogOpen()) {

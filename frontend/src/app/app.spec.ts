@@ -18,7 +18,10 @@ describe('App', () => {
     return fixture.componentInstance;
   }
 
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    history.replaceState(null, '', location.pathname);
+  });
 
   describe('filters and search', () => {
     const jobs = [
@@ -154,8 +157,35 @@ describe('App', () => {
     });
   });
 
-  it('opens the chat when the app starts', async () => {
-    expect((await start()).chatOpen()).toBe(true);
+  describe('the two pages', () => {
+    it('opens on the job board, with the chat closed', async () => {
+      const app = await start();
+      expect(app.page()).toBe('board');
+      expect(app.chatOpen()).toBe(false);
+    });
+
+    it('switches pages and keeps the page in the address, for reload and Back', async () => {
+      const app = await start();
+      app.show('tracker');
+      expect(app.page()).toBe('tracker');
+      expect(location.hash).toBe('#tracker');
+      TestBed.resetTestingModule();
+      const reloaded = await start();
+      expect(reloaded.page()).toBe('tracker');
+      location.hash = 'board';
+      await vi.waitFor(() => expect(reloaded.page()).toBe('board'));
+    });
+
+    it('shows a job just applied to in the tracker, whatever was filtered there', async () => {
+      const app = await start();
+      app.setFilter('rejected');
+      app.search.set('something else');
+      api.jobs = [job({ id: 'j1', company: 'Acme', status: 'applied' })];
+      await app.showInTracker('j1');
+      expect(app.page()).toBe('tracker');
+      expect(app.visible().map((j) => j.id)).toEqual(['j1']);
+      expect(app.highlighted()).toBe('j1');
+    });
   });
 
   it('keeps a connection to the program and says when it has stopped', async () => {
@@ -185,6 +215,7 @@ describe('App', () => {
   describe('Start-here hint on the Chat button, once the chat is closed', () => {
     async function closedChat(connected: boolean): Promise<App> {
       const app = await start([], connected);
+      app.show('tracker');
       app.chatOpen.set(false);
       return app;
     }
@@ -251,8 +282,8 @@ describe('App', () => {
     });
   });
 
-  describe('found jobs', () => {
-    it('shows how many found jobs wait, and updates it on refresh', async () => {
+  describe('the job board', () => {
+    it('shows how many jobs match, and updates it on refresh', async () => {
       const app = await start();
       api.foundCount = 3;
       await app.checkFound();
@@ -262,12 +293,9 @@ describe('App', () => {
       expect(app.foundCount()).toBe(1);
     });
 
-    it('Check fit closes Found and opens the chat with the question', async () => {
+    it('Check fit opens the chat with the question', async () => {
       const app = await start();
-      app.chatOpen.set(false);
-      app.foundOpen.set(true);
       app.checkFit('Check the fit of this job: Acme');
-      expect(app.foundOpen()).toBe(false);
       expect(app.chatOpen()).toBe(true);
       expect(app.chatPrefill()).toEqual({ text: 'Check the fit of this job: Acme' });
     });

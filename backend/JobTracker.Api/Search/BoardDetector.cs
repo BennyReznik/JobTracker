@@ -21,8 +21,8 @@ public interface IBoardDetector
 public partial class BoardDetector(HttpClient http) : IBoardDetector
 {
     public const string Unsupported =
-        "This careers page doesn't use a job board Job Tracker can read. It reads Greenhouse, Lever, Ashby and SmartRecruiters. "
-        + "Open one of the company's jobs: if its link starts with one of those, paste that link instead.";
+        "This careers page doesn't use a job board Job Tracker can read. It reads Greenhouse, Lever, Ashby, SmartRecruiters and Eightfold. "
+        + "Open one of the company's jobs: if its link names one of those, paste that link instead.";
 
     // Careers pages are small; a page larger than this isn't searched further.
     private const int MaxPageBytes = 3 * 1024 * 1024;
@@ -44,7 +44,13 @@ public partial class BoardDetector(HttpClient http) : IBoardDetector
             throw new BoardException($"Couldn't open {uri.Host} ({e.Message}).");
         }
         // A careers page that redirects to the board (careers.acme.com -> jobs.lever.co/acme) is found by its address.
-        return FromLink(final) ?? FromPage(html) ?? throw new BoardException(Unsupported);
+        var found = FromLink(final) ?? FromPage(html);
+        if (found is null && EightfoldSite.FromPage(final, html) is { } site) found = new(JobBoardKind.Eightfold, site.Slug);
+        // The pasted link's location counts, also when it led to the board through another page.
+        if (found is { Board: JobBoardKind.Eightfold } && EightfoldSite.LocationIn(uri) is { } location
+            && EightfoldSite.FromSlug(found.Slug) is { Location: null } everywhere)
+            found = found with { Slug = (everywhere with { Location = location.Trim() }).Slug };
+        return found ?? throw new BoardException(Unsupported);
     }
 
     /// <summary>The board, when the link itself is a job-board link (or a job on one).</summary>
@@ -82,7 +88,7 @@ public partial class BoardDetector(HttpClient http) : IBoardDetector
             default:
                 // Greenhouse's embed script, written in the page as a link: ...greenhouse.io/embed/job_board/js?for=acme
                 if (host.EndsWith(".greenhouse.io") && query["for"] is { } forSlug) return Make(JobBoardKind.Greenhouse, forSlug);
-                return null;
+                return EightfoldSite.FromLink(uri) is { } site ? new(JobBoardKind.Eightfold, site.Slug) : null;
         }
     }
 
@@ -120,6 +126,6 @@ public partial class BoardDetector(HttpClient http) : IBoardDetector
     }
 
     // Links to the boards: their own hosts, with a path or the embed query.
-    [GeneratedRegex(@"https?://(?:[a-z0-9-]+\.)*(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com)[^\s""'<>)\\]*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"https?://(?:[a-z0-9-]+\.)*(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|jobs\.nvidia\.com|apply\.careers\.microsoft\.com)[^\s""'<>)\\]*", RegexOptions.IgnoreCase)]
     private static partial Regex BoardLink();
 }
