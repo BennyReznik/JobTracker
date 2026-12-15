@@ -104,3 +104,9 @@ button.nudge::after {
   .start-hint::before { left: 40px; right: auto; }
 }
 
+
+/* How many found jobs wait, on the Found button. */
+.found-count {
+  display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 2px; border-radius: 9px;
+  background: var(--accent); color: white; font-size: 12px; line-height: 18px; text-align: center;
+}

@@ -252,7 +252,11 @@ public class ApiTests : IAsyncLifetime
     public async Task The_connector_lists_its_tools_and_prompts()
     {
         var tools = (await Mcp("tools/list"))["result"]!["tools"]!.AsArray().Select(t => (string?)t!["name"]).ToList();
-        string[] expected = ["add_job", "get_job", "get_profile", "get_resume", "list_jobs", "update_job"];
+        string[] expected =
+        [
+            "add_found_job", "add_job", "get_job", "get_profile", "get_resume", "list_found_jobs", "list_jobs",
+            "skip_found_job", "update_job", "watch_company",
+        ];
         Assert.Equal(expected, tools.Order());
 
         var prompts = (await Mcp("prompts/list"))["result"]!["prompts"]!.AsArray().Select(p => (string?)p!["name"]).ToList();

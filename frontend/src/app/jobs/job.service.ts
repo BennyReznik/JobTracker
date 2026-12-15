@@ -75,6 +75,11 @@ export class JobService {
     return firstValueFrom(this.http.get<AppInfo>('/api/app'));
   }
 
+  /** How many found jobs wait in "Found" (see search/found.ts). */
+  getFoundCount(): Promise<number> {
+    return firstValueFrom(this.http.get<{ count: number }>('/api/search/found/count')).then((r) => r.count);
+  }
+
   getUpdate(): Promise<Update | null> {
     return firstValueFrom(this.http.get<Update>('/api/update', { observe: 'response' })).then((r) =>
       r.status === 200 ? r.body : null,

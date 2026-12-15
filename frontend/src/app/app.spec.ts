@@ -250,4 +250,26 @@ describe('App', () => {
       expect(localStorage.getItem('jobTracker.sort')).toBe('status');
     });
   });
+
+  describe('found jobs', () => {
+    it('shows how many found jobs wait, and updates it on refresh', async () => {
+      const app = await start();
+      api.foundCount = 3;
+      await app.checkFound();
+      expect(app.foundCount()).toBe(3);
+      api.foundCount = 1;
+      await app.refresh();
+      expect(app.foundCount()).toBe(1);
+    });
+
+    it('Check fit closes Found and opens the chat with the question', async () => {
+      const app = await start();
+      app.chatOpen.set(false);
+      app.foundOpen.set(true);
+      app.checkFit('Check the fit of this job: Acme');
+      expect(app.foundOpen()).toBe(false);
+      expect(app.chatOpen()).toBe(true);
+      expect(app.chatPrefill()).toEqual({ text: 'Check the fit of this job: Acme' });
+    });
+  });
 });

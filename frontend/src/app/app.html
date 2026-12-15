@@ -3,6 +3,9 @@
   <div class="top-actions">
     <button (click)="refresh()" title="Show the latest changes">↻ Refresh</button>
     <button (click)="profileOpen.set(true)" title="About you and your resume, for the AI">👤 Your profile</button>
+    <button (click)="foundOpen.set(true)" title="New jobs from the job boards of companies you watch">
+      🔎 Found @if (foundCount()) { <span class="found-count">{{ foundCount() }}</span> }
+    </button>
     <span class="hint-anchor">
       <button
         (click)="chatOpen.set(!chatOpen())"
@@ -33,7 +36,21 @@
 </header>
 
 @if (chatOpen()) {
-  <app-chat (close)="chatOpen.set(false)" (jobsChanged)="refresh()" (useOtherApp)="chatOpen.set(false); openConnect()" />
+  <app-chat
+    [prefill]="chatPrefill()"
+    (close)="chatOpen.set(false)"
+    (jobsChanged)="refresh()"
+    (useOtherApp)="chatOpen.set(false); openConnect()"
+  />
+}
+
+@if (foundOpen()) {
+  <app-found
+    (close)="foundOpen.set(false)"
+    (jobsChanged)="refresh()"
+    (countChanged)="foundCount.set($event)"
+    (checkFit)="checkFit($event)"
+  />
 }
 
 @if (connectOpen()) {

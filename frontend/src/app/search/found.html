@@ -1,0 +1,165 @@
+<div class="backdrop" (click)="close.emit()">
+  <section class="dialog" (click)="$event.stopPropagation()" aria-labelledby="found-title">
+    <header>
+      <h2 id="found-title">Found jobs</h2>
+      <span class="spacer"></span>
+      <button class="small" (click)="close.emit()" title="Close">✕</button>
+    </header>
+    <p class="intro">
+      Job Tracker reads the job boards of the companies you watch every few hours and lists new jobs that match your
+      search. Add the ones you like to your list, skip the rest with a reason, or ask your AI whether one fits.
+    </p>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" [class.active]="tab() === 'jobs'" [attr.aria-selected]="tab() === 'jobs'" (click)="show('jobs')">
+        New jobs @if (jobs().length) { <span class="count">{{ jobs().length }}</span> }
+      </button>
+      <button role="tab" [class.active]="tab() === 'companies'" [attr.aria-selected]="tab() === 'companies'" (click)="show('companies')">
+        Watched companies @if (companies().length) { <span class="count dim-count">{{ companies().length }}</span> }
+      </button>
+      <button role="tab" [class.active]="tab() === 'search'" [attr.aria-selected]="tab() === 'search'" (click)="show('search')">
+        What to look for
+      </button>
+    </nav>
+
+    <div class="body">
+      @if (error(); as e) {
+        <p class="bad" role="alert">{{ e }}</p>
+      }
+      @if (note(); as n) {
+        <p class="note" role="status">{{ n }}</p>
+      }
+
+      @if (loading()) {
+        <p class="dim">Loading…</p>
+      } @else if (tab() === 'jobs') {
+        @if (jobs().length === 0) {
+          <div class="empty">
+            @if (companies().length === 0) {
+              <p>No companies watched yet.</p>
+              <button class="primary" (click)="show('companies')">Watch a company</button>
+            } @else {
+              <p>No new jobs. Job Tracker checks again every {{ settings.checkEveryHours }} hours.</p>
+              <button (click)="checkNow()" [disabled]="checking()">{{ checking() ? 'Checking…' : 'Check now' }}</button>
+            }
+          </div>
+        }
+        <ul class="found">
+          @for (j of jobs(); track j.id) {
+            <li class="job">
+              <div class="head">
+                <div>
+                  <strong>{{ j.role }}</strong>
+                  <div class="dim">
+                    {{ j.company }}
+                    @if (j.location) { · {{ j.location }} }
+                    @if (j.remote) { <span class="tag">Remote</span> }
+                    @if (j.postedUtc) { · posted {{ day(j.postedUtc) }} }
+                  </div>
+                </div>
+                <a [href]="j.url" target="_blank" rel="noopener">Open posting ↗</a>
+              </div>
+              @if (j.snippet) {
+                <p class="snippet">{{ j.snippet }}</p>
+              }
+
+              @if (skipping() === j.id) {
+                <div class="skip">
+                  <span class="dim">Why skip it?</span>
+                  <div class="reasons">
+                    @for (r of skipReasons; track r) {
+                      <button class="small" (click)="skip(j, r)" [disabled]="busyJob() === j.id">{{ r }}</button>
+                    }
+                  </div>
+                  <form class="actions" (ngSubmit)="skip(j)">
+                    <input name="reason" [(ngModel)]="skipReason" placeholder="Or say why, e.g. Tel Aviv, 4 office days" aria-label="Reason for skipping" />
+                    <button type="submit" [disabled]="!skipReason.trim() || busyJob() === j.id">Skip job</button>
+                    <button type="button" (click)="cancelSkip()">Cancel</button>
+                  </form>
+                </div>
+              } @else {
+                <div class="actions">
+                  <button class="primary" (click)="add(j)" [disabled]="busyJob() === j.id" title="Add it to your list as Wishlist">Add</button>
+                  <button (click)="startSkip(j)" [disabled]="busyJob() === j.id" title="Keep it as Skipped, with your reason, so it isn't suggested again">Skip…</button>
+                  <button (click)="askFit(j)" title="Your AI compares it with your resume, in the chat">💬 Check fit</button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      } @else if (tab() === 'companies') {
+        <form class="watch" (ngSubmit)="watch()">
+          <input
+            name="company"
+            [(ngModel)]="companyInput"
+            placeholder="Paste a company's careers page or one of its job links"
+            aria-label="Careers page or job link"
+            [disabled]="adding()"
+          />
+          <button type="submit" class="primary" [disabled]="!companyInput.trim() || adding()">
+            {{ adding() ? 'Looking…' : 'Watch' }}
+          </button>
+        </form>
+        <p class="dim small">
+          Works for companies whose jobs are on Greenhouse, Lever, Ashby or SmartRecruiters, which many companies use for
+          their careers page. Only the company's public job list is read; nothing about you is sent.
+        </p>
+
+        @if (companies().length) {
+          <ul class="companies">
+            @for (c of companies(); track c.id) {
+              <li>
+                <div class="grow">
+                  <strong>{{ c.name }}</strong><span class="dim"> on {{ c.boardLabel }}</span>
+                  <div class="dim small-line">
+                    @if (c.lastError) {
+                      <span class="bad">{{ c.lastError }}</span>
+                    } @else if (c.lastCheckedUtc) {
+                      {{ c.lastJobCount ?? 0 }} open jobs · checked {{ c.lastCheckedUtc.slice(0, 16).replace('T', ' ') }} UTC
+                    } @else {
+                      Not checked yet
+                    }
+                  </div>
+                </div>
+                <button class="small" (click)="unwatch(c)" title="Stop watching {{ c.name }}">Remove</button>
+              </li>
+            }
+          </ul>
+          <div class="actions">
+            <button (click)="checkNow()" [disabled]="checking()">{{ checking() ? 'Checking…' : 'Check now' }}</button>
+            <span class="dim">Checked every {{ settings.checkEveryHours }} hours while Job Tracker runs.</span>
+          </div>
+        }
+      } @else {
+        <form class="settings" (ngSubmit)="saveSettings()">
+          <label>
+            <span>Keywords</span>
+            <input name="keywords" [(ngModel)]="settings.keywords" placeholder="e.g. backend, .NET, C#" />
+            <small class="dim">A job is shown when its title or description has any of these. Empty: every job.</small>
+          </label>
+          <label>
+            <span>Locations</span>
+            <input name="locations" [(ngModel)]="settings.locations" placeholder="e.g. Tel Aviv, Israel, remote" />
+            <small class="dim">Any of these places; "remote" also matches remote jobs. Empty: anywhere.</small>
+          </label>
+          <label>
+            <span>Leave out</span>
+            <input name="exclude" [(ngModel)]="settings.exclude" placeholder="e.g. intern, principal, sales" />
+            <small class="dim">Jobs whose title has any of these words are left out.</small>
+          </label>
+          <label class="hours">
+            <span>Check every</span>
+            <input name="hours" type="number" min="1" max="168" [(ngModel)]="settings.checkEveryHours" />
+            <span>hours</span>
+          </label>
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="settingsState() === 'saving'">Save</button>
+            @if (settingsState() === 'saving') { <span class="dim">Saving and checking…</span> }
+            @if (settingsState() === 'saved') { <span class="dim">Saved</span> }
+          </div>
+          <p class="dim small">Words match whole words, in any letter case: "Java" doesn't match "JavaScript".</p>
+        </form>
+      }
+    </div>
+  </section>
+</div>

@@ -16,6 +16,9 @@ public class DatabaseSetupTests : IDisposable
 
     public void Dispose() => _dir.Dispose();
 
+    /// <summary>Job search (1.9): dropped in the order that keeps the foreign key happy.</summary>
+    private static readonly string[] TablesAddedAfter1_3 = ["FoundJobs", "WatchedCompanies", "SearchSettings"];
+
     [Fact]
     public async Task Creates_a_new_database_with_the_default_settings()
     {
@@ -35,6 +38,9 @@ public class DatabaseSetupTests : IDisposable
         await using (var old = Open())
         {
             await old.Database.EnsureCreatedAsync();
+            // Without the tables later versions added (their migrations create them).
+            foreach (var table in TablesAddedAfter1_3)
+                await old.Database.ExecuteSqlRawAsync($"DROP TABLE \"{table}\"");
             old.Jobs.Add(new Job { Company = "Contoso", Role = "Backend Engineer", Status = JobStatus.Skipped });
             (await old.Settings.SingleAsync()).LeaveFrom = "07:30";
             await old.SaveChangesAsync();

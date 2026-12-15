@@ -38,6 +38,8 @@ export class FakeJobService {
   getUpdate = vi.fn(async () => this.newRelease);
   appInfo: AppInfo = { name: 'JobTracker', standalone: false, dataDirectory: null, copiedFrom: null };
   getAppInfo = vi.fn(async () => this.appInfo);
+  foundCount = 0;
+  getFoundCount = vi.fn(async () => this.foundCount);
   create = vi.fn(async (input: JobInput) => {
     this.saved.push(input);
     return { ...input, id: 'new', updatedUtc: '2026-12-06T10:00:00Z' } as Job;

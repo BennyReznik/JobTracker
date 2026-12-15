@@ -2,6 +2,7 @@ using JobTracker.Api.Connector;
 using JobTracker.Api.Data;
 using JobTracker.Api.Hosting;
 using JobTracker.Api.Profile;
+using JobTracker.Api.Search;
 
 namespace JobTracker.Api.Commands;
 
@@ -29,6 +30,8 @@ public static class McpCommand
         builder.Services.AddJobTrackerDatabase(dataDir);
         builder.Services.AddSingleton(new ProfileStore(dataDir));
         builder.Services.AddSingleton(new ResumeStore(dataDir));
+        // The AI can watch companies and check their boards; the app reads them on its own when it runs.
+        builder.Services.AddJobSearch(runOnTimer: false);
         builder.Services.AddJobTrackerMcp().WithStdioServerTransport();
 
         var host = builder.Build();

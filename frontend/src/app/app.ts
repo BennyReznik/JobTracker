@@ -7,6 +7,7 @@ import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-di
 import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { Profile } from './profile/profile';
+import { Found } from './search/found';
 import { UpdateBar } from './update/update-bar';
 import { UpdateSettings } from './update/update-settings';
 
@@ -31,7 +32,7 @@ function loadFilter(): JobFilter {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile, Chat, JobDialog, UpdateBar, UpdateSettings],
+  imports: [FormsModule, ConnectAi, Profile, Found, Chat, JobDialog, UpdateBar, UpdateSettings],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -95,7 +96,11 @@ export class App implements OnInit {
       this.leaveTo.set(settings.leaveTo);
       await this.checkAiStatus();
       void this.checkForUpdate();
-      const timer = setInterval(() => void this.checkForUpdate(), UPDATE_CHECK_MS);
+      void this.checkFound();
+      const timer = setInterval(() => {
+        void this.checkForUpdate();
+        void this.checkFound();
+      }, UPDATE_CHECK_MS);
       this.destroyRef.onDestroy(() => clearInterval(timer));
       void this.checkDataNotice();
     } catch {
@@ -156,8 +161,32 @@ export class App implements OnInit {
     () =>
       !this.loading() && !this.aiConnected() && !this.chatHintDismissed() &&
       // Not over an open window.
-      !this.connectOpen() && !this.profileOpen() && !this.dialogOpen() && !this.chatOpen(),
+      !this.connectOpen() && !this.profileOpen() && !this.foundOpen() && !this.dialogOpen() && !this.chatOpen(),
   );
+
+  // ---- found jobs (see search/found.ts) ----
+
+  readonly foundOpen = signal(false);
+  /** How many found jobs wait, on the Found button. */
+  readonly foundCount = signal(0);
+  /** What "Check fit" puts in the chat's message box. */
+  readonly chatPrefill = signal<{ text: string } | null>(null);
+
+  /** Asks how many found jobs wait: on start, with Refresh, and every 30 minutes (the boards are read every few hours). */
+  async checkFound(): Promise<void> {
+    try {
+      this.foundCount.set(await this.api.getFoundCount());
+    } catch {
+      // An older backend or no connection: no count.
+    }
+  }
+
+  /** "Check fit" on a found job: the chat opens with the question ready to send. */
+  checkFit(text: string): void {
+    this.foundOpen.set(false);
+    this.chatPrefill.set({ text });
+    this.chatOpen.set(true);
+  }
 
   /** The fallback for people whose AI isn't supported by the chat: connect their own AI app instead. */
   openConnect(): void {
@@ -261,7 +290,7 @@ export class App implements OnInit {
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     }
-    await this.checkAiStatus();
+    await Promise.all([this.checkAiStatus(), this.checkFound()]);
   }
 
   // ---- the Add job / Edit job window (see jobs/job-dialog.ts) ----

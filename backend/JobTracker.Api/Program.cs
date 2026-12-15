@@ -7,10 +7,12 @@ using JobTracker.Api.Data;
 using JobTracker.Api.Hosting;
 using JobTracker.Api.Jobs;
 using JobTracker.Api.Profile;
+using JobTracker.Api.Search;
 
 // Puts the app together. The parts live in their folders:
 //   Jobs/       the job list and the "leaving between" setting
 //   Profile/    "About you" and the resume
+//   Search/     finding jobs: watched companies' job boards and the Found inbox
 //   Chat/       the chat window, answered by the user's own AI tool
 //   Connector/  the MCP connector other AI apps use, and setting them up
 //   Hosting/    running on the user's computer: ports, browser, logs, stopping when the page closes
@@ -59,6 +61,9 @@ var profileStore = new ProfileStore(env.DataDirectory);
 services.AddSingleton(profileStore);
 services.AddSingleton(new ResumeStore(env.DataDirectory));
 services.AddSingleton(new AiConnection(env.DataDirectory));
+// Job search: reads the job boards of the companies the user watches (see Search/JobWatcher.cs). On a timer unless
+// JobSearch:Enabled is false (the tests turn it off and check when they ask).
+services.AddJobSearch(runOnTimer: builder.Configuration.GetValue("JobSearch:Enabled", true));
 services.AddSingleton(sp => new ChatRunner(env.DataDirectory, sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILogger<ChatRunner>>()));
 // The connector for the user's own AI app, at /mcp (see Connector/McpConnector.cs).
 services.AddJobTrackerMcp().WithHttpTransport(o => o.Stateless = true);
@@ -134,6 +139,7 @@ api.MapChatEndpoints();
 api.MapConnectorEndpoints();
 api.MapPresenceEndpoint();
 api.MapUpdateEndpoints();
+api.MapSearchEndpoints();
 
 DesktopHost.AnnounceWhenStarted(app, env, portNote, log, handOver);
 return await DesktopHost.RunAsync(app, env, log);

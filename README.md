@@ -48,6 +48,25 @@ plan. **The AI is optional:** without it you add and update jobs yourself, and e
 
 An AI that isn't installed is greyed out; click it to see how to set it up, then click **Check again**. The chat isn't available when Job Tracker runs in Docker; connect your own AI app instead (below).
 
+## Find jobs: watch companies' job boards
+
+Job Tracker can also find jobs for you. Click **🔎 Found**, open **Watched companies** and paste a company's careers
+page or the link of one of its jobs. Many companies list their jobs on Greenhouse, Lever, Ashby or SmartRecruiters, and
+Job Tracker reads those public job lists. If a careers page uses something else, it says so.
+
+In **What to look for**, write keywords (such as `backend, .NET`), places (such as `Tel Aviv, remote`) and words to leave
+out (such as `intern, principal`). Job Tracker reads the watched boards when it starts and then every 6 hours (you can
+change that) while it runs. New jobs that match, and aren't in your list yet, appear under **New jobs**; the number on
+the Found button says how many wait. For each one:
+
+- **Add** puts it in your list as Wishlist, with the start of its description in the notes.
+- **Skip** keeps it as Skipped, with your reason, so it isn't suggested again.
+- **💬 Check fit** opens the chat with the job, so your AI can compare it with your resume.
+
+Only the companies' public job lists are read; nothing about you is sent. No AI runs in the background: the AI is used
+only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's
+careers page", "which new jobs fit me?").
+
 ## Or use another AI app (optional, no API key)
 
 If you use Cursor, Claude Desktop, VS Code or another AI app, or run Job Tracker in Docker, connect that app instead of using the chat. It works on the plan you already have. There's no API key to create and nothing extra to pay. Paste a job link or the full job description in your AI app's chat and ask it to add the job to Job Tracker. It reads the posting, checks whether the job is already tracked, and fills in company, role, location, notes and, if you've said where you live, commute estimates. You can also tell it news, like "I applied to Acme today" or "Acme rejected me", or ask it to summarize your job search.
@@ -151,6 +170,12 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 | GET/PUT/DELETE | /api/jobs/{id} | read / update / delete |
 | GET/PUT | /api/settings | leaving-time window (HH:mm) |
 | GET/PUT | /api/profile | "About you" text for AI apps |
+| GET/POST | /api/search/companies | watched companies / watch one (`{ "input": "<careers page or job link>" }`) |
+| DELETE | /api/search/companies/{id} | stop watching a company |
+| POST | /api/search/check | read every watched job board now |
+| GET | /api/search/found | found jobs waiting to be added or skipped |
+| POST | /api/search/found/{id}/add, /skip | add as Wishlist / skip (`{ "reason": "…" }`) |
+| GET/PUT | /api/search/settings | what to look for: keywords, locations, words to leave out, hours between checks |
 | GET | /api/ai/connect | what the Connect screen needs |
 | POST | /api/ai/setup/{app} | add the connector to an AI app's settings (not in Docker) |
 | GET | /health | health check |
