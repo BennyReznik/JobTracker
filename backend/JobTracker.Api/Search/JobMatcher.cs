@@ -12,7 +12,7 @@ namespace JobTracker.Api.Search;
 public record JobMatch(int? Percent, IReadOnlyList<string> Have, IReadOnlyList<string> Missing, string? Why);
 
 /// <summary>
-/// Estimates how well a found job fits the resume, on this computer and without AI: the part of the job's skills
+/// Estimates how well a job fits the resume, on this computer and without AI: the part of the job's skills
 /// that the resume names, lowered when the job's title is another kind of work than the resume shows. It can't judge
 /// years, office days or how deep the experience goes; "Check fit" asks the user's AI for that.
 /// </summary>
@@ -23,7 +23,7 @@ public sealed partial class JobMatcher(ResumeStore resumes)
 
     /// <summary>What a job asks for: one skill, or several of which one is enough ("Java, Go or C#").</summary>
     private record Need(string[] AnyOf, double Weight);
-    private record JobText(string Role, int Length, Need[] Needs, HashSet<string> Title);
+    private record JobText(string Role, int TextHash, Need[] Needs, HashSet<string> Title);
 
     // Reading the skills of thousands of postings takes a moment, so it's done once for each text.
     private readonly ConcurrentDictionary<Guid, JobText> _read = new();
@@ -48,11 +48,14 @@ public sealed partial class JobMatcher(ResumeStore resumes)
 
         public bool HasResume => _skills is not null;
 
-        public JobMatch Match(FoundJob job)
+        public JobMatch Match(FoundJob job) => Match(job.Id, job.Role, job.Description);
+
+        /// <summary>id: the job's own, so its text is read only once.</summary>
+        public JobMatch Match(Guid id, string role, string? description)
         {
             if (_skills is null) return new(null, [], [], "noResume");
-            if (string.IsNullOrWhiteSpace(job.Description)) return new(null, [], [], "noDescription");
-            var text = _matcher.Read(job);
+            if (string.IsNullOrWhiteSpace(description)) return new(null, [], [], "noDescription");
+            var text = _matcher.Read(id, role, description);
             var have = text.Needs.Where(n => n.AnyOf.Any(_skills.Contains)).ToList();
             var missing = text.Needs.Except(have).OrderByDescending(n => n.Weight).Select(n => string.Join(" or ", n.AnyOf)).ToList();
             var known = have.OrderByDescending(n => n.Weight).SelectMany(n => n.AnyOf.Where(_skills.Contains)).Distinct().ToList();
@@ -64,11 +67,12 @@ public sealed partial class JobMatcher(ResumeStore resumes)
         }
     }
 
-    private JobText Read(FoundJob job)
+    private JobText Read(Guid id, string role, string description)
     {
-        if (_read.TryGetValue(job.Id, out var read) && read.Role == job.Role && read.Length == job.Description!.Length) return read;
+        var hash = description.GetHashCode();
+        if (_read.TryGetValue(id, out var read) && read.Role == role && read.TextHash == hash) return read;
         if (_read.Count > 50_000) _read.Clear();
-        return _read[job.Id] = new(job.Role, job.Description!.Length, Needs(job.Role, job.Description!), TitleWords(job.Role));
+        return _read[id] = new(role, hash, Needs(role, description), TitleWords(role));
     }
 
     /// <summary>The skills a posting asks for. One in the title counts double, a nice-to-have counts half.</summary>

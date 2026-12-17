@@ -3,6 +3,8 @@ import { Component, OnInit, inject, input, output, signal } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { Job, JobInput, STATUSES, emptyJob } from './job.model';
 import { JobService } from './job.service';
+import { JobPosting } from './match';
+import { MatchView } from './match-view';
 
 /**
  * The Add job / Edit job window. It saves and deletes the job itself and tells the page what changed.
@@ -11,7 +13,7 @@ import { JobService } from './job.service';
  */
 @Component({
   selector: 'app-job-dialog',
-  imports: [FormsModule],
+  imports: [FormsModule, MatchView],
   templateUrl: './job-dialog.html',
   styleUrl: './job-dialog.css',
 })
@@ -37,6 +39,10 @@ export class JobDialog implements OnInit {
   readonly conflict = signal<Job | null>(null);
   readonly error = signal<string | null>(null);
   form: JobInput = emptyJob();
+  /** The job's posting as saved, and its match with the resume; null for a new job or while it loads. */
+  readonly posting = signal<JobPosting | null>(null);
+  /** The posting's text in the window. */
+  postingText = '';
 
   ngOnInit(): void {
     this.load(this.job());
@@ -45,12 +51,42 @@ export class JobDialog implements OnInit {
   private load(job: Job | null): void {
     this.editing.set(job);
     this.conflict.set(null);
+    this.posting.set(null);
+    this.postingText = '';
     this.error.set(null);
     if (job) {
+      void this.loadPosting(job.id);
       const { id: _id, updatedUtc: _u, ...input } = job;
       this.form = { ...input };
     } else {
       this.form = emptyJob();
+    }
+  }
+
+  private async loadPosting(id: string): Promise<void> {
+    try {
+      const posting = await this.api.getPosting(id);
+      if (this.editing()?.id !== id) return;
+      this.posting.set(posting);
+      // Not over something pasted while it loaded.
+      if (!this.postingText) this.postingText = posting.text ?? '';
+    } catch {
+      // The job can be edited without it.
+    }
+  }
+
+  /** Saves the posting's text when it was changed; false when that failed. */
+  private async savePosting(job: Job): Promise<boolean> {
+    const text = this.postingText.trim();
+    if (text === (this.posting()?.text ?? '')) return true;
+    try {
+      this.posting.set(await this.api.savePosting(job.id, text));
+      return true;
+    } catch {
+      // The job itself is saved: the next Save must not add it again, or think it was changed elsewhere.
+      this.editing.set(job);
+      this.error.set("The job was saved, but the posting's text wasn't. Try again.");
+      return false;
     }
   }
 
@@ -65,8 +101,9 @@ export class JobDialog implements OnInit {
         : await this.api.create(payload);
       this.error.set(null);
       this.conflict.set(null);
+      const complete = await this.savePosting(saved);
       this.saved.emit(saved);
-      this.close.emit();
+      if (complete) this.close.emit();
     } catch (e) {
       if (e instanceof HttpErrorResponse && e.status === 409 && e.error?.id) {
         // Keep the window and the user's edits; show the newer version in the list and let them choose.

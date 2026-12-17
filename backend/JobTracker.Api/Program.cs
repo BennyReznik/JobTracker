@@ -134,6 +134,7 @@ app.MapMcp("/mcp");
 
 var api = app.MapGroup("/api");
 api.MapJobEndpoints();
+api.MapPostingEndpoints();
 api.MapProfileEndpoints();
 api.MapChatEndpoints();
 api.MapConnectorEndpoints();

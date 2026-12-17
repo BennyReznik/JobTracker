@@ -138,6 +138,10 @@
     </div>
   </section>
 
+  @if (reading()) {
+    <p class="dim reading" role="status">Reading {{ reading() }} {{ reading() === 1 ? 'posting' : 'postings' }} to work out the match with your resume…</p>
+  }
+
   @if (loading()) {
     <p class="empty">Loading…</p>
   } @else if (visible().length === 0) {
@@ -152,7 +156,12 @@
             <h2>{{ j.company }}</h2>
             <div class="role">{{ j.role }}</div>
           </div>
-          <span class="badge" [style.--c]="statusInfo(j.status).color">{{ statusInfo(j.status).label }}</span>
+          <div class="marks">
+            @if (matches()[j.id] !== undefined) {
+              <span class="percent" [class]="matchLevel(matches()[j.id])" title="How well the posting matches your resume as it is now. Open the job to see the skills.">{{ matches()[j.id] }}% match</span>
+            }
+            <span class="badge" [style.--c]="statusInfo(j.status).color">{{ statusInfo(j.status).label }}</span>
+          </div>
         </div>
 
         @if (j.location) {

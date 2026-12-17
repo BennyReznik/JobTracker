@@ -6,6 +6,7 @@ import { JobDialog } from './jobs/job-dialog';
 import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
 import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
+import { matchLevel } from './jobs/match';
 import { Profile } from './profile/profile';
 import { Board } from './search/board';
 import { UpdateBar } from './update/update-bar';
@@ -17,6 +18,8 @@ const CHAT_HINT_KEY = 'jobTracker.chatHint';
 const UPDATE_LATER_KEY = 'jobTracker.updateLater';
 /** How often an open page asks for a newer release. */
 const UPDATE_CHECK_MS = 30 * 60 * 1000;
+/** How soon to ask again for the matches while postings are still being read. */
+const MATCHES_AGAIN_MS = 10_000;
 const DATA_NOTICE_KEY = 'jobTracker.dataNotice';
 
 /** The two pages, each with its own address (#board, #tracker), so Back and reload work. */
@@ -59,6 +62,7 @@ export class App implements OnInit {
     const follow = () => this.page.set(pageFromAddress());
     window.addEventListener('hashchange', follow);
     this.destroyRef.onDestroy(() => window.removeEventListener('hashchange', follow));
+    this.destroyRef.onDestroy(() => clearTimeout(this.matchesTimer));
   }
 
   show(page: Page): void {
@@ -81,6 +85,7 @@ export class App implements OnInit {
   profileClosed(): void {
     this.profileOpen.set(false);
     void this.board()?.reload();
+    void this.loadMatches();
   }
 
   readonly statuses = STATUSES;
@@ -137,6 +142,7 @@ export class App implements OnInit {
       this.jobs.set(jobs);
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
+      void this.loadMatches();
       await this.checkAiStatus();
       void this.checkForUpdate();
       void this.checkFound();
@@ -169,6 +175,27 @@ export class App implements OnInit {
   }
 
   readonly duration = duration;
+
+  /** How well each job matches the resume, in percent, by job id; only the jobs whose posting is known. */
+  readonly matches = signal<Record<string, number>>({});
+  /** How many postings are still being read from their links. */
+  readonly reading = signal(0);
+  readonly matchLevel = matchLevel;
+  private matchesTimer?: ReturnType<typeof setTimeout>;
+
+  /** Again while postings are being read, so the percentages appear as they come in. */
+  async loadMatches(): Promise<void> {
+    clearTimeout(this.matchesTimer);
+    try {
+      const { matches, reading } = await this.api.getMatches();
+      this.matches.set(matches);
+      this.reading.set(reading);
+      clearTimeout(this.matchesTimer);
+      if (reading > 0 && !this.destroyRef.destroyed) this.matchesTimer = setTimeout(() => void this.loadMatches(), MATCHES_AGAIN_MS);
+    } catch {
+      this.reading.set(0);   // The cards stay as they are; Refresh asks again.
+    }
+  }
 
   dueState(j: Job): 'overdue' | 'soon' | null {
     return dueState(j.nextDate);
@@ -332,7 +359,7 @@ export class App implements OnInit {
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     }
-    await Promise.all([this.checkAiStatus(), this.checkFound()]);
+    await Promise.all([this.checkAiStatus(), this.checkFound(), this.loadMatches()]);
   }
 
   // ---- the Add job / Edit job window (see jobs/job-dialog.ts) ----
@@ -356,6 +383,7 @@ export class App implements OnInit {
     this.jobs.update((list) =>
       list.some((j) => j.id === job.id) ? list.map((j) => (j.id === job.id ? job : j)) : [job, ...list],
     );
+    void this.loadMatches();
   }
 
   removeFromList(id: string): void {

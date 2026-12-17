@@ -162,36 +162,7 @@
 
           @if (details(); as d) {
             <div class="box">
-              @if (d.match.percent !== null) {
-                <div class="score">
-                  <span class="big" [class]="matchLevel(d.match.percent)">{{ d.match.percent }}%</span>
-                  <span>match with your resume</span>
-                </div>
-                <div class="bar" aria-hidden="true"><span [class]="matchLevel(d.match.percent)" [style.width.%]="d.match.percent"></span></div>
-              } @else {
-                <strong>
-                  @switch (d.match.why) {
-                    @case ('noResume') { Add your resume to see the match. }
-                    @case ('noDescription') { No match percentage: this website gives no description for the job. }
-                    @default { No match percentage: the posting names too few skills to compare. }
-                  }
-                </strong>
-              }
-              @if (d.match.have.length) {
-                <div class="skills">
-                  <span class="dim">In your resume</span>
-                  @for (s of d.match.have; track s) { <span class="skill have">{{ s }}</span> }
-                </div>
-              }
-              @if (d.match.missing.length) {
-                <div class="skills">
-                  <span class="dim">Not in your resume</span>
-                  @for (s of d.match.missing; track s) { <span class="skill">{{ s }}</span> }
-                </div>
-              }
-              @if (d.match.percent !== null) {
-                <p class="dim fine">An estimate from the skills and title. It doesn't look at years of experience or office days.</p>
-              }
+              <app-match-view [match]="d.match">No match percentage: this website gives no description for the job.</app-match-view>
             </div>
             <div class="description">{{ d.description ?? 'This website gives no description here. Open the job with Apply ↗ to read it.' }}</div>
           } @else if (!error()) {

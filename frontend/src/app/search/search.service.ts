@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Job } from '../jobs/job.model';
+import { JobMatch } from '../jobs/match';
 
 export type Workplace = 'onSite' | 'hybrid' | 'remote';
 
@@ -31,13 +32,7 @@ export interface FoundJob {
 export interface FoundJobDetails {
   job: FoundJob;
   description: string | null;
-  match: {
-    percent: number | null;
-    have: string[];
-    missing: string[];
-    /** Why there is no percentage. */
-    why: 'noResume' | 'noDescription' | 'fewSkills' | null;
-  };
+  match: JobMatch;
 }
 
 export type FoundSort = 'newest' | 'match';

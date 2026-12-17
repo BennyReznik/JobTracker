@@ -43,3 +43,6 @@
 }
 .conflict p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; }
 .choices { display: flex; gap: 8px; }
+
+/* How well the job matches the resume. */
+.match { margin: 0 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }

@@ -146,6 +146,8 @@ public sealed class JobWatcher(
 
             if (tracked.Find(company.Name, job.Role, job.Url, job.ExternalId) is { } trackedJob)
             {
+                // Its posting is here anyway, also when its own link can't be read.
+                await JobPostings.KeepAsync(db, trackedJob.Id, job.Description, ct);
                 if (found is null) continue;
                 found.State = trackedJob.Status == JobStatus.Skipped ? FoundJobState.Skipped : FoundJobState.Added;
                 found.JobId = trackedJob.Id;
@@ -194,6 +196,11 @@ public static class JobSearchSetup
         services.AddSingleton(sp => new JobWatcher(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<IJobBoardReader>(),
             sp.GetRequiredService<IBoardDetector>(), sp.GetRequiredService<ILogger<JobWatcher>>(), runOnTimer));
         if (runOnTimer) services.AddHostedService(sp => sp.GetRequiredService<JobWatcher>());
+        services.AddSingleton<IPostingReader>(sp => new PostingReader(PostingReader.PublicOnlyClient(),
+            sp.GetRequiredService<IJobBoardReader>(), sp.GetRequiredService<ILogger<PostingReader>>()));
+        services.AddSingleton(sp => new PostingFiller(sp.GetRequiredService<IServiceScopeFactory>(), sp.GetRequiredService<IPostingReader>(),
+            sp.GetRequiredService<ILogger<PostingFiller>>(), runOnTimer));
+        if (runOnTimer) services.AddHostedService(sp => sp.GetRequiredService<PostingFiller>());
         return services;
     }
 }

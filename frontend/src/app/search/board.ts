@@ -1,5 +1,7 @@
 import { Component, DestroyRef, OnInit, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { matchLevel } from '../jobs/match';
+import { MatchView } from '../jobs/match-view';
 import { Companies } from './companies';
 import { FoundFilter, FoundJob, FoundJobDetails, FoundSort, SearchService, WORKPLACES, WatchedCompany, Workplace, problemText, today } from './search.service';
 
@@ -31,7 +33,7 @@ function loadApplying(): Applying[] {
  */
 @Component({
   selector: 'app-board',
-  imports: [FormsModule, Companies],
+  imports: [FormsModule, Companies, MatchView],
   templateUrl: './board.html',
   styleUrl: './board.css',
 })
@@ -356,10 +358,7 @@ export class Board implements OnInit {
 
   // ---- shown ----
 
-  /** A strong, partial or weak match, for the colour. */
-  matchLevel(percent: number): 'high' | 'mid' | 'low' {
-    return percent >= 60 ? 'high' : percent >= 35 ? 'mid' : 'low';
-  }
+  readonly matchLevel = matchLevel;
 
   workplaceLabel(workplace: Workplace): string {
     return WORKPLACES.find((w) => w.value === workplace)!.label;

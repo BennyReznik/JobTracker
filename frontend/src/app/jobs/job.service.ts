@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AppInfo, Job, JobInput, Resume, Settings, Update } from './job.model';
+import { JobMatches, JobPosting } from './match';
 
 @Injectable({ providedIn: 'root' })
 export class JobService {
@@ -26,6 +27,20 @@ export class JobService {
 
   remove(id: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`/api/jobs/${id}`));
+  }
+
+  /** How well the tracked jobs match the resume. */
+  getMatches(): Promise<JobMatches> {
+    return firstValueFrom(this.http.get<JobMatches>('/api/jobs/matches'));
+  }
+
+  getPosting(id: string): Promise<JobPosting> {
+    return firstValueFrom(this.http.get<JobPosting>(`/api/jobs/${id}/posting`));
+  }
+
+  /** Keeps the posting's text for the match; empty removes it. */
+  savePosting(id: string, text: string): Promise<JobPosting> {
+    return firstValueFrom(this.http.put<JobPosting>(`/api/jobs/${id}/posting`, { text }));
   }
 
   getSettings(): Promise<Settings> {

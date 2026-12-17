@@ -1,4 +1,4 @@
-:host { display: block; --high: #2f9e44; --mid: #d98a00; --low: var(--muted); }
+:host { display: block; }
 .dim { color: var(--muted); font-size: 13.5px; }
 .bad { color: var(--danger); }
 .spacer { flex: 1; }
@@ -41,10 +41,6 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .job.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .job .text { flex: 1; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
 .tag { padding: 0 6px; border-radius: 6px; font-size: 12px; border: 1px solid var(--border); }
-.percent { font-weight: 700; font-size: 15px; }
-.high { color: var(--high); }
-.mid { color: var(--mid); }
-.low { color: var(--low); }
 .more { width: 100%; margin-top: 10px; }
 
 .detail {
@@ -62,15 +58,6 @@ a.button {
 }
 .box { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.score { display: flex; align-items: baseline; gap: 8px; }
-.big { font-size: 28px; font-weight: 700; line-height: 1.1; }
-.bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 8px; overflow: hidden; }
-.bar span { display: block; height: 100%; background: currentColor; border-radius: 3px; }
-.skills { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 10px; }
-.skills .dim { margin-right: 3px; }
-.skill { padding: 1px 8px; border-radius: 999px; border: 1px dashed var(--border); font-size: 12.5px; color: var(--muted); }
-.skill.have { border: 1px solid var(--high); color: var(--high); }
-.fine { margin: 10px 0 0; font-size: 12.5px; }
 .description { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; }
 
 /* "Did you apply?" and what just happened: always in sight, also after coming back from the company's site. */

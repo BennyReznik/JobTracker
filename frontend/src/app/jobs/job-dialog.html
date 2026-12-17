@@ -14,6 +14,20 @@
       </div>
     }
 
+    @if (posting(); as p) {
+      <div class="match">
+        <app-match-view [match]="p.match">
+          @if (p.linkFailed) {
+            No match percentage: the link doesn't show the posting. Paste its text below.
+          } @else if (editing()?.url && editing()?.status !== 'skipped') {
+            No match percentage yet: the posting is read from its link within a minute.
+          } @else {
+            No match percentage: paste the posting's text below to see it.
+          }
+        </app-match-view>
+      </div>
+    }
+
     <div class="grid">
       <label>Company <input name="company" [(ngModel)]="form.company" required /></label>
       <label>Role <input name="role" [(ngModel)]="form.role" required /></label>
@@ -42,6 +56,9 @@
       <label class="wide">Transit note <input name="transitNote" [(ngModel)]="form.transitNote" /></label>
 
       <label class="wide">Notes <textarea rows="4" name="notes" [(ngModel)]="form.notes"></textarea></label>
+      <label class="wide">Posting text
+        <textarea rows="4" name="posting" [(ngModel)]="postingText" placeholder="The whole job posting, for the match with your resume. Read from the link when possible."></textarea>
+      </label>
     </div>
 
     @if (error()) {

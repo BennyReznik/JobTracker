@@ -47,3 +47,10 @@ button:disabled { opacity: 0.6; cursor: default; }
 input, select, textarea {
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
 }
+
+/* How well a job matches the resume (jobs/match.ts), on the job board, the tracker cards and in the job window. */
+:root { --match-high: #2f9e44; --match-mid: #d98a00; }
+.percent { font-weight: 700; font-size: 15px; white-space: nowrap; }
+.match-high { color: var(--match-high); }
+.match-mid { color: var(--match-mid); }
+.match-low { color: var(--muted); }

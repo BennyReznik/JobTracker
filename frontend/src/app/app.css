@@ -59,6 +59,8 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 90px; }
 .card h2 { margin: 0; font-size: 17px; }
 .row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .role { color: var(--muted); }
+.marks { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
+.reading { margin: 0 0 12px; font-size: 13.5px; }
 .badge {
   background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c);
   border: 1px solid var(--c); border-radius: 999px; padding: 2px 10px; font-size: 12px; white-space: nowrap;

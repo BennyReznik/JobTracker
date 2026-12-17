@@ -1,4 +1,5 @@
 import { AppInfo, Job, JobInput, Update } from './job.model';
+import { JobMatches, JobPosting } from './match';
 
 /** Test helpers shared by the specs. Not part of the app (nothing outside the specs imports this file). */
 
@@ -31,6 +32,11 @@ export class FakeJobService {
   saved: JobInput[] = [];
 
   list = vi.fn(async () => this.jobs);
+  matches: JobMatches = { matches: {}, reading: 0 };
+  getMatches = vi.fn(async () => this.matches);
+  posting: JobPosting = { text: null, linkFailed: false, match: { percent: null, have: [], missing: [], why: 'noDescription' } };
+  getPosting = vi.fn(async (_id: string) => this.posting);
+  savePosting = vi.fn(async (_id: string, text: string) => ({ ...this.posting, text }));
   getSettings = vi.fn(async () => ({ leaveFrom: '08:00', leaveTo: '09:00' }));
   saveSettings = vi.fn(async () => undefined);
   getAiStatus = vi.fn(async () => ({ connected: this.connected }));

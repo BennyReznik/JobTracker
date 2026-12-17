@@ -104,6 +104,36 @@ describe('JobDialog', () => {
     });
   });
 
+  describe('the posting', () => {
+    it('is loaded with the job, and saved only when it changed', async () => {
+      const dialog = open(job({ company: 'Acme' }));
+      api.posting = { ...api.posting, text: 'We need C#.' };
+      dialog.ngOnInit();
+      await vi.waitFor(() => expect(dialog.postingText).toBe('We need C#.'));
+      await dialog.save();
+      expect(api.savePosting).not.toHaveBeenCalled();
+
+      dialog.postingText = 'We need Go.';
+      await dialog.save();
+      expect(api.savePosting).toHaveBeenCalledWith('Acme', 'We need Go.');
+    });
+
+    it('is saved with a new job; failing that, the job is not added twice', async () => {
+      const dialog = open();
+      dialog.form.company = 'Acme';
+      dialog.postingText = ' We need C#. ';
+      api.savePosting.mockRejectedValueOnce(new Error('offline'));
+      await dialog.save();
+      expect(dialog.error()).toContain('The job was saved');
+      expect(events.closed).toBe(0);
+
+      await dialog.save();
+      expect(api.create).toHaveBeenCalledTimes(1);
+      expect(api.savePosting).toHaveBeenLastCalledWith('new', 'We need C#.');
+      expect(events.closed).toBe(1);
+    });
+  });
+
   describe('when the AI app changed the job after the window opened', () => {
     const byAi = job({ company: 'Acme', status: 'interviewing', notes: 'Call on Monday', updatedUtc: '2026-12-06T09:00:00Z' });
 

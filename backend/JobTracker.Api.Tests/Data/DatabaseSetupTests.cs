@@ -16,8 +16,8 @@ public class DatabaseSetupTests : IDisposable
 
     public void Dispose() => _dir.Dispose();
 
-    /// <summary>Job search (1.9): dropped in the order that keeps the foreign key happy.</summary>
-    private static readonly string[] TablesAddedAfter1_3 = ["FoundJobs", "WatchedCompanies", "SearchSettings"];
+    /// <summary>Job search and the postings (1.9): dropped in the order that keeps the foreign key happy.</summary>
+    private static readonly string[] TablesAddedAfter1_3 = ["FoundJobs", "WatchedCompanies", "SearchSettings", "JobPostings"];
 
     [Fact]
     public async Task Creates_a_new_database_with_the_default_settings()

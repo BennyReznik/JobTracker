@@ -20,7 +20,7 @@ public interface IJobBoardReader
 {
     Task<BoardRead> ReadAsync(JobBoardKind board, string slug, CancellationToken ct);
 
-    /// <summary>One job's description, for a board whose list has none (SmartRecruiters, Eightfold); null for the others.</summary>
+    /// <summary>One job's description: for a board whose list has none (SmartRecruiters, Eightfold), or the link of a tracked job.</summary>
     Task<string?> DescribeAsync(JobBoardKind board, string slug, string externalId, CancellationToken ct) => Task.FromResult<string?>(null);
 }
 
@@ -92,13 +92,23 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
         return new(site.CompanyName, jobs);
     }
 
-    public async Task<string?> DescribeAsync(JobBoardKind board, string slug, string externalId, CancellationToken ct) =>
-        board == JobBoardKind.Eightfold && EightfoldSite.FromSlug(slug) is { } site
-            ? EightfoldSite.ParseJob(await GetAsync(board, site.JobUrl(externalId), ct, waits: [2, 5]))
-        : board == JobBoardKind.SmartRecruiters && IsValidSlug(slug)
-            ? ParseSmartRecruitersJob(await GetAsync(board,
-                $"https://api.smartrecruiters.com/v1/companies/{Uri.EscapeDataString(slug)}/postings/{Uri.EscapeDataString(externalId)}", ct))
-            : null;
+    public async Task<string?> DescribeAsync(JobBoardKind board, string slug, string externalId, CancellationToken ct)
+    {
+        if (board == JobBoardKind.Eightfold)
+            return EightfoldSite.FromSlug(slug) is { } site
+                ? EightfoldSite.ParseJob(await GetAsync(board, site.JobUrl(externalId), ct, waits: [2, 5])) : null;
+        if (!IsValidSlug(slug)) return null;
+        var (s, id) = (Uri.EscapeDataString(slug), Uri.EscapeDataString(externalId));
+        return board switch
+        {
+            JobBoardKind.Greenhouse => ParseGreenhouseJob(await GetAsync(board, $"https://boards-api.greenhouse.io/v1/boards/{s}/jobs/{id}", ct)),
+            JobBoardKind.Lever => ParseLeverJob(await GetAsync(board, $"https://api.lever.co/v0/postings/{s}/{id}", ct)),
+            JobBoardKind.SmartRecruiters => ParseSmartRecruitersJob(await GetAsync(board, $"https://api.smartrecruiters.com/v1/companies/{s}/postings/{id}", ct)),
+            // Ashby has no address for one job.
+            JobBoardKind.Ashby => (await ReadAsync(board, slug, ct)).Jobs.FirstOrDefault(j => j.ExternalId == externalId)?.Description,
+            _ => null,
+        };
+    }
 
     /// <summary>waits: how many seconds to wait, each time the site says it's asked too often, before asking again.</summary>
     private async Task<string> GetAsync(JobBoardKind board, string url, CancellationToken ct, int[]? waits = null, int tried = 0)
@@ -141,13 +151,22 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
             var url = Str(j, "absolute_url");
             if (id is null || url is null) continue;
             var location = j.TryGetProperty("location", out var loc) && loc.ValueKind == JsonValueKind.Object ? Str(loc, "name") : null;
-            // The description is HTML, escaped once more ("&lt;p&gt;").
-            var content = Str(j, "content") is { } c ? Text.FromHtml(WebUtility.HtmlDecode(c)) : null;
+            var content = GreenhouseDescription(j);
             jobs.Add(new(id, Str(j, "title") ?? "", location, null, url,
                 Date(Str(j, "first_published") ?? Str(j, "updated_at")), content));
         }
         return new(company, jobs);
     }
+
+    public static string? ParseGreenhouseJob(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return GreenhouseDescription(doc.RootElement);
+    }
+
+    /// <summary>The description is HTML, escaped once more ("&amp;lt;p&amp;gt;").</summary>
+    private static string? GreenhouseDescription(JsonElement job) =>
+        Str(job, "content") is { } c ? Text.FromHtml(WebUtility.HtmlDecode(c)) : null;
 
     public static BoardRead ParseLever(string json)
     {
@@ -166,6 +185,12 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
             jobs.Add(new(id, Str(j, "text") ?? "", location, workplace, url, posted, LeverDescription(j)));
         }
         return new(null, jobs);
+    }
+
+    public static string? ParseLeverJob(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return LeverDescription(doc.RootElement);
     }
 
     /// <summary>Lever keeps the introduction, the lists (such as the requirements) and the closing part apart.</summary>

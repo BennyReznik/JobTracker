@@ -83,8 +83,13 @@ profile**), and shows which skills your resume has and which it doesn't. It's wo
 it's an estimate: it knows a list of common skills, and doesn't look at years of experience, office days or how deep
 your experience goes. A posting without a description, or with too few known skills, gets no percentage.
 
-Only the companies' public job lists are read; nothing about you is sent. No AI runs in the background: the AI is used
-only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's
+The jobs in the tracker show it too, when Job Tracker has the posting's text. It reads the link of each tracked job once
+and keeps the text, as postings disappear. Some sites don't let programs read them, and a closed job may no longer be
+there: open the job and paste the posting under **Posting text**. Your AI saves the text with the jobs it adds. The
+percentage always compares with your resume as it is now, not the version you applied with.
+
+Only the companies' public job lists and the postings your tracked jobs link to are read; nothing about you is sent.
+No AI runs in the background: the AI is used only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's
 careers page", "which of the found jobs fit me?").
 
 ## Or use another AI app (optional, no API key)
@@ -124,7 +129,7 @@ Apps that connect by address need Job Tracker to be running. Apps that start `Jo
 
 **About you.** On the Connect screen you can write a few lines about yourself, such as where you live and what you're looking for. The AI uses them for commute estimates and a short "fit" note. They're stored in `profile.json` in your data folder.
 
-**Privacy.** Job Tracker itself sends nothing anywhere, except asking GitHub at start whether a new version is out (the downloaded program only). When you use an AI app, the job details it reads are sent to that app's provider, as with anything else you ask it.
+**Privacy.** Job Tracker sends nothing about you anywhere. It only reads pages: the job boards you watch, the postings your tracked jobs link to, and GitHub, to see whether a new version is out (the downloaded program only). When you use an AI app, the job details it reads are sent to that app's provider, as with anything else you ask it.
 
 **With Docker**, the tracker can't change your AI app's settings, so copy them from the Connect screen. Apps that start a command use `npx -y mcp-remote http://localhost:5100/mcp` instead (needs Node.js), and the tracker must be running.
 
@@ -188,6 +193,8 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 |---|---|---|
 | GET/POST | /api/jobs | list / create |
 | GET/PUT/DELETE | /api/jobs/{id} | read / update / delete |
+| GET | /api/jobs/matches | the match with the resume, in percent, of each job whose posting is known |
+| GET/PUT | /api/jobs/{id}/posting | a job's posting and its match / save its text (`{ "text": "…" }`) |
 | GET/PUT | /api/settings | leaving-time window (HH:mm) |
 | GET/PUT | /api/profile | "About you" text for AI apps |
 | GET/POST | /api/search/companies | watched companies / watch one (`{ "input": "<careers page or job link>" }`) |

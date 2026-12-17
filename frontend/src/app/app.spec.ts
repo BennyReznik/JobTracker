@@ -56,6 +56,42 @@ describe('App', () => {
     });
   });
 
+  describe('the match with the resume', () => {
+    it('is shown on the cards of the jobs that have one', async () => {
+      api = new FakeJobService();
+      api.jobs = [job({ company: 'Northwind' }), job({ company: 'Contoso' })];
+      api.matches = { matches: { Northwind: 72 }, reading: 0 };
+      TestBed.configureTestingModule({ imports: [App], providers: [{ provide: JobService, useValue: api }] });
+      history.replaceState(null, '', '#tracker');
+      const fixture = TestBed.createComponent(App);
+      const page = fixture.nativeElement as HTMLElement;
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(page.querySelectorAll('.card .percent').length).toBe(1);
+      });
+      expect(page.querySelector('#job-Northwind .percent.match-high')?.textContent).toBe('72% match');
+      expect(page.querySelector('.reading')).toBeNull();
+    });
+
+    it('is asked for again while postings are being read, and after a job is saved', async () => {
+      const app = await start([job({ company: 'Northwind' })]);
+      await vi.waitFor(() => expect(api.getMatches).toHaveBeenCalledTimes(1));
+      vi.useFakeTimers();
+      try {
+        api.matches = { matches: {}, reading: 1 };
+        app.showSaved(job({ company: 'Contoso' }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(app.reading()).toBe(1);
+        api.matches = { matches: { Contoso: 40 }, reading: 0 };
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(app.matches()).toEqual({ Contoso: 40 });
+        expect(api.getMatches).toHaveBeenCalledTimes(3);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe('a new version', () => {
     const update: Update = { version: '1.7.0', url: 'https://github.com/BennyReznik/JobTracker/releases/tag/v1.7.0', current: '1.6.3' };
 

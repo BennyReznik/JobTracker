@@ -6,6 +6,7 @@ namespace JobTracker.Api.Data;
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
     public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<JobPosting> JobPostings => Set<JobPosting>();
     public DbSet<AppSettings> Settings => Set<AppSettings>();
     public DbSet<WatchedCompany> WatchedCompanies => Set<WatchedCompany>();
     public DbSet<FoundJob> FoundJobs => Set<FoundJob>();
@@ -22,6 +23,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Url).HasMaxLength(2000);
             e.HasIndex(x => x.Status);
             e.HasIndex(x => x.UpdatedUtc);
+        });
+
+        b.Entity<JobPosting>(e =>
+        {
+            e.HasKey(x => x.JobId);
+            e.Property(x => x.Url).HasMaxLength(2000);
+            e.HasOne<Job>().WithOne().HasForeignKey<JobPosting>(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<AppSettings>(e =>

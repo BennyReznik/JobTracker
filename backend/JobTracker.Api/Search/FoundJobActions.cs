@@ -47,6 +47,7 @@ public static class FoundJobActions
         JobRules.Apply(job, new JobInput(found.Company, found.Role, status, applied, null, null, found.Url, notes, found.Location,
             null, null, null, null, null, null));
         db.Jobs.Add(job);
+        if (JobPostings.Clean(found.Description) is { } posting) db.JobPostings.Add(new JobPosting { JobId = job.Id, Text = posting });
         found.State = status == JobStatus.Skipped ? FoundJobState.Skipped : FoundJobState.Added;
         found.JobId = job.Id;
         await db.SaveChangesAsync(ct);

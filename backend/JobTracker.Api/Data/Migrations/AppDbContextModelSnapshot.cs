@@ -180,6 +180,29 @@ namespace JobTracker.Api.Data.Migrations
                     b.ToTable("Jobs");
                 });
 
+            modelBuilder.Entity("JobTracker.Api.Models.JobPosting", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Text")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Tries")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("JobId");
+
+                    b.ToTable("JobPostings");
+                });
+
             modelBuilder.Entity("JobTracker.Api.Models.SearchSettings", b =>
                 {
                     b.Property<int>("Id")
@@ -270,6 +293,15 @@ namespace JobTracker.Api.Data.Migrations
                     b.HasOne("JobTracker.Api.Models.WatchedCompany", null)
                         .WithMany()
                         .HasForeignKey("WatchedCompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("JobTracker.Api.Models.JobPosting", b =>
+                {
+                    b.HasOne("JobTracker.Api.Models.Job", null)
+                        .WithOne()
+                        .HasForeignKey("JobTracker.Api.Models.JobPosting", "JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
