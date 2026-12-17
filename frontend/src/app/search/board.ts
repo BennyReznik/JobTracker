@@ -66,6 +66,10 @@ export class Board implements OnInit {
   readonly notStated = signal(0);
   readonly workplaces = WORKPLACES;
   readonly hasResume = signal(true);
+  /** Their names; with several, "Did you apply?" asks which one was sent. */
+  readonly resumes = signal<string[]>([]);
+  /** The one picked there, by job id. Not filled in, as only the user knows. */
+  readonly sentResume: Record<string, string | null> = {};
   private take = PAGE;
   filter: FoundFilter = { keywords: '', locations: '', exclude: '', workplace: '', companyIds: [] };
   readonly sort = signal<FoundSort>(localStorage.getItem(SORT_KEY) === 'match' ? 'match' : 'newest');
@@ -132,6 +136,7 @@ export class Board implements OnInit {
     this.total.set(list.total);
     this.notStated.set(list.notStated);
     this.hasResume.set(list.hasResume);
+    this.resumes.set(list.resumes);
     this.countChanged.emit(count);
     const selected = this.selected();
     if (selected && !list.jobs.some((j) => j.id === selected.id)) this.back();
@@ -269,7 +274,7 @@ export class Board implements OnInit {
   }
 
   applied(job: Applying): Promise<void> {
-    return this.track(job, () => this.api.applied(job.id, today()), `${job.company} – ${job.role} is in your tracker as Applied.`);
+    return this.track(job, () => this.api.applied(job.id, today(), this.sentResume[job.id] ?? null), `${job.company} – ${job.role} is in your tracker as Applied.`);
   }
 
   save(job: FoundJob): Promise<void> {

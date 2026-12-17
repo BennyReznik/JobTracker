@@ -113,6 +113,7 @@
                   <span class="dim">
                     @if (j.postedUtc) { Posted {{ day(j.postedUtc) }} }
                     @if (j.workplace; as w) { <span class="tag">{{ workplaceLabel(w) }}</span> }
+                    @if (j.match !== null && j.resume) { <span class="tag" title="Your resume that fits it best">📄 {{ j.resume }}</span> }
                   </span>
                 </span>
                 @if (j.match !== null) {
@@ -181,6 +182,12 @@
     @for (a of applying(); track a.id) {
       <div class="ask" role="status">
         <span>Did you apply to <strong>{{ a.company }} – {{ a.role }}</strong>?</span>
+        @if (resumes().length > 1) {
+          <select [(ngModel)]="sentResume[a.id]" [attr.aria-label]="'Resume sent to ' + a.company">
+            <option [ngValue]="undefined">Which resume?</option>
+            @for (r of resumes(); track r) { <option [ngValue]="r">{{ r }}</option> }
+          </select>
+        }
         <button class="primary small" (click)="applied(a)" [disabled]="busy()">Yes, I applied</button>
         <button class="small" (click)="notApplied(a)">Not yet</button>
       </div>

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace JobTracker.Api.Jobs;
 
-/// <summary>The postings of tracked jobs and how well each matches the resume. Apart from /api/jobs, which AI apps and the page read and write whole.</summary>
+/// <summary>The postings of tracked jobs and how well each matches the resumes. Apart from /api/jobs, which AI apps and the page read and write whole.</summary>
 public static class PostingEndpoints
 {
     public record PostingInput(string? Text);
@@ -15,16 +15,17 @@ public static class PostingEndpoints
         // For the cards: the percentage of every job that has one, and how many links are still being read.
         api.MapGet("/jobs/matches", async (AppDbContext db, JobMatcher matcher, PostingFiller filler, CancellationToken ct) =>
         {
-            var resume = matcher.Now();
+            var resumes = matcher.Now();
             var postings = await (
                 from posting in db.JobPostings.AsNoTracking()
                 where posting.Text != null
                 join job in db.Jobs.AsNoTracking() on posting.JobId equals job.Id
-                select new { job.Id, job.Role, posting.Text }).ToListAsync(ct);
+                select new { job.Id, job.Role, job.Resume, posting.Text }).ToListAsync(ct);
             return new
             {
-                Matches = postings.Select(p => (p.Id, resume.Match(p.Id, p.Role, p.Text).Percent))
-                    .Where(m => m.Percent is not null).ToDictionary(m => m.Id, m => m.Percent!.Value),
+                Matches = postings.Select(p => (p.Id, Match: resumes.Match(p.Id, p.Role, p.Text, p.Resume)))
+                    .Where(m => m.Match.Percent is not null)
+                    .ToDictionary(m => m.Id, m => new { m.Match.Percent, m.Match.Resume }),
                 Reading = filler.Runs ? (await JobPostings.ToReadAsync(db, ct)).Count : 0,
             };
         });
@@ -49,7 +50,7 @@ public static class PostingEndpoints
             posting?.Text,
             // The link was tried and gave no posting, so the page can say why there's no percentage.
             LinkFailed = posting is { Text: null, Url: not null } && posting.Url == job.Url,
-            Match = matcher.Now().Match(id, job.Role, posting?.Text),
+            Match = matcher.Now().Match(id, job.Role, posting?.Text, job.Resume),
         });
     }
 }

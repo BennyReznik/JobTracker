@@ -47,6 +47,7 @@ public static class JobRules
         job.TransitMin = i.TransitMin;
         job.TransitMax = i.TransitMax;
         job.TransitNote = Clean(i.TransitNote);
+        job.Resume = Clean(i.Resume);
         job.UpdatedUtc = DateTime.UtcNow;
     }
 

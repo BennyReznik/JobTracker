@@ -6,7 +6,7 @@ import { JobDialog } from './jobs/job-dialog';
 import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
 import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
-import { matchLevel } from './jobs/match';
+import { CardMatch, matchLevel } from './jobs/match';
 import { Profile } from './profile/profile';
 import { Board } from './search/board';
 import { UpdateBar } from './update/update-bar';
@@ -85,7 +85,7 @@ export class App implements OnInit {
   profileClosed(): void {
     this.profileOpen.set(false);
     void this.board()?.reload();
-    void this.loadMatches();
+    void this.refresh();   // A renamed resume has its new name on the jobs too.
   }
 
   readonly statuses = STATUSES;
@@ -176,8 +176,8 @@ export class App implements OnInit {
 
   readonly duration = duration;
 
-  /** How well each job matches the resume, in percent, by job id; only the jobs whose posting is known. */
-  readonly matches = signal<Record<string, number>>({});
+  /** How well each job matches the resume that fits it best (or the one sent), by job id; only the jobs whose posting is known. */
+  readonly matches = signal<Record<string, CardMatch>>({});
   /** How many postings are still being read from their links. */
   readonly reading = signal(0);
   readonly matchLevel = matchLevel;

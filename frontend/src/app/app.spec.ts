@@ -59,17 +59,21 @@ describe('App', () => {
   describe('the match with the resume', () => {
     it('is shown on the cards of the jobs that have one', async () => {
       api = new FakeJobService();
-      api.jobs = [job({ company: 'Northwind' }), job({ company: 'Contoso' })];
-      api.matches = { matches: { Northwind: 72 }, reading: 0 };
+      api.jobs = [job({ company: 'Northwind' }), job({ company: 'Contoso', resume: 'Full stack' })];
+      api.matches = { matches: { Northwind: { percent: 72, resume: null }, Contoso: { percent: 0, resume: 'Full stack' } }, reading: 0 };
       TestBed.configureTestingModule({ imports: [App], providers: [{ provide: JobService, useValue: api }] });
       history.replaceState(null, '', '#tracker');
       const fixture = TestBed.createComponent(App);
       const page = fixture.nativeElement as HTMLElement;
       await vi.waitFor(() => {
         fixture.detectChanges();
-        expect(page.querySelectorAll('.card .percent').length).toBe(1);
+        expect(page.querySelectorAll('.card .percent').length).toBe(2);
       });
       expect(page.querySelector('#job-Northwind .percent.match-high')?.textContent).toBe('72% match');
+      expect(page.querySelector('#job-Northwind .resume-name')).toBeNull();
+      expect(page.querySelector('#job-Contoso .marks')?.textContent).toContain('0% match');
+      expect(page.querySelector('#job-Contoso .resume-name')?.textContent).toBe('Full stack');
+      expect(page.querySelector('#job-Contoso')?.textContent).toContain('sent Full stack');
       expect(page.querySelector('.reading')).toBeNull();
     });
 
@@ -82,9 +86,9 @@ describe('App', () => {
         app.showSaved(job({ company: 'Contoso' }));
         await vi.advanceTimersByTimeAsync(0);
         expect(app.reading()).toBe(1);
-        api.matches = { matches: { Contoso: 40 }, reading: 0 };
+        api.matches = { matches: { Contoso: { percent: 40, resume: null } }, reading: 0 };
         await vi.advanceTimersByTimeAsync(60_000);
-        expect(app.matches()).toEqual({ Contoso: 40 });
+        expect(app.matches()).toEqual({ Contoso: { percent: 40, resume: null } });
         expect(api.getMatches).toHaveBeenCalledTimes(3);
       } finally {
         vi.useRealTimers();

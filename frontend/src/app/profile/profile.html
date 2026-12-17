@@ -20,51 +20,70 @@
         @if (aboutState() === 'error') { <span class="bad">Couldn't save</span> }
       </div>
 
-      <h3>Your resume</h3>
-      @if (resume(); as r) {
-        @if (r.hasResume) {
-          <div class="file">
-            <span class="icon">📄</span>
-            <div class="grow">
-              <strong>{{ r.fileName }}</strong>
-              <div class="dim">{{ r.words }} words · saved {{ r.savedUtc?.slice(0, 10) }}</div>
-            </div>
-            <button class="small" (click)="toggleView()">{{ mode() === 'view' ? 'Hide text' : 'Show text' }}</button>
-          </div>
+      <h3>Your resumes</h3>
+      <p class="dim">
+        @if (resumes().length) {
+          Each job is compared with all of them and shows the one that fits best. Name them by the kind of job, for example Backend.
         } @else {
-          <p class="dim">
-            Add your resume so your AI app can say whether a job is a good fit and draft cover letters from your real experience.
-          </p>
+          Add your resume so your AI app can say whether a job is a good fit and draft cover letters from your real experience.
+          You can add several, for different kinds of jobs.
         }
+      </p>
 
-        <div class="actions">
-          <label class="button primary" [class.disabled]="busy()">
-            {{ r.hasResume ? 'Replace file' : 'Upload resume' }}
-            <input type="file" accept=".pdf,.docx,.txt,.md" (change)="upload($event)" [disabled]="busy()" hidden />
-          </label>
-          <button (click)="startPaste()" [disabled]="busy()">{{ r.hasResume ? 'Edit text' : 'Paste text' }}</button>
-          @if (r.hasResume) {
-            <button class="danger" (click)="remove()" [disabled]="busy()">Remove</button>
-          }
-          @if (busy()) { <span class="dim">Reading…</span> }
-        </div>
-        <p class="dim small">PDF, Word (.docx) or text. Only the text is kept, so check it below after uploading.</p>
-
-        @if (error(); as e) {
-          <p class="bad">{{ e }}</p>
-        }
-
-        @if (mode() === 'view' && r.hasResume) {
-          <pre class="text">{{ r.text }}</pre>
-        }
-        @if (mode() === 'edit') {
-          <textarea rows="12" [(ngModel)]="draft" placeholder="Paste your resume here."></textarea>
-          <div class="actions">
-            <button class="primary" (click)="saveText()" [disabled]="busy() || !draft.trim()">Save resume</button>
-            <button (click)="mode.set(r.hasResume ? 'view' : 'none')">Cancel</button>
+      @for (r of resumes(); track r.id) {
+        @if (editing() === r.id) {
+          <ng-container [ngTemplateOutlet]="editor" />
+        } @else {
+          <div class="file">
+            <span class="icon" aria-hidden="true">📄</span>
+            <div class="grow">
+              <strong>{{ r.name }}</strong>
+              <div class="dim">{{ r.fileName }} · {{ r.words }} words · saved {{ r.savedUtc.slice(0, 10) }}</div>
+            </div>
+            <div class="buttons">
+              <button class="small" (click)="toggleView(r)">{{ viewing() === r.id ? 'Hide text' : 'Show text' }}</button>
+              <button class="small" (click)="startEdit(r)" [disabled]="busy()">Edit</button>
+              <label class="button small" [class.disabled]="busy()">
+                Replace file
+                <input type="file" accept=".pdf,.docx,.txt,.md" (change)="upload($event, r)" [disabled]="busy()" hidden />
+              </label>
+              <button class="small danger" (click)="remove(r)" [disabled]="busy()">Remove</button>
+            </div>
           </div>
+          @if (viewing() === r.id) {
+            <pre class="text">{{ r.text }}</pre>
+          }
         }
       }
+
+      @if (editing() === 'new') {
+        <ng-container [ngTemplateOutlet]="editor" />
+      }
+
+      @if (error(); as e) {
+        <p class="bad" role="alert">{{ e }}</p>
+      }
+
+      <div class="actions">
+        <label class="button primary" [class.disabled]="busy()">
+          {{ resumes().length ? 'Add another resume' : 'Upload resume' }}
+          <input type="file" accept=".pdf,.docx,.txt,.md" (change)="upload($event)" [disabled]="busy()" hidden />
+        </label>
+        <button (click)="paste()" [disabled]="busy()">Paste text</button>
+        @if (busy()) { <span class="dim">Reading…</span> }
+      </div>
+      <p class="dim small">PDF, Word (.docx) or text. Only the text is kept, so check it after uploading.</p>
+
+      <ng-template #editor>
+        <div class="editor">
+          <label>Name <input [(ngModel)]="draftName" maxlength="60" placeholder="Backend" /></label>
+          <textarea rows="12" [(ngModel)]="draft" aria-label="Text of the resume" placeholder="Paste your resume here."></textarea>
+          <div class="actions">
+            <button class="primary" (click)="saveDraft()" [disabled]="busy() || !draft.trim() || !draftName.trim()">Save resume</button>
+            <button (click)="editing.set(null)">Cancel</button>
+          </div>
+        </div>
+      </ng-template>
     </div>
   </section>
 </div>

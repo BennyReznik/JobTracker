@@ -8,50 +8,135 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 namespace JobTracker.Api.Profile;
 
 /// <summary>
-/// The user's resume as plain text, so their AI app can judge how well a job fits (get_resume tool).
-/// Kept in data/resume.json next to the database; it never leaves the computer unless an AI app reads it.
+/// The user's resumes as plain text (say one for backend and one for full stack jobs), so the match percentage and
+/// their AI app (get_resume tool) can say how well a job fits. Kept in data/resumes.json next to the database; they
+/// never leave the computer unless an AI app reads them.
 /// </summary>
 public class ResumeStore(string dataDir)
 {
     /// <summary>Longer resumes are cut, so a stray file can't flood the AI app.</summary>
     public const int MaxChars = 60_000;
 
-    private readonly string _path = Path.Combine(dataDir, "resume.json");
+    /// <summary>More would flood the AI app, which reads them all.</summary>
+    public const int MaxResumes = 10;
+    public const int MaxNameChars = 60;
+
+    private readonly string _path = Path.Combine(dataDir, "resumes.json");
+    /// <summary>Versions up to 1.8 kept a single resume here. It's the first of the list until something changes, so going back to an older version still finds it.</summary>
+    private readonly string _oldPath = Path.Combine(dataDir, "resume.json");
+    private static readonly Guid OldId = new("00000000-0000-0000-0000-000000000001");
     private readonly Lock _lock = new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    public record Resume(string FileName, DateTime SavedUtc, string Text);
+    /// <param name="Name">What the user calls it, unique: "Backend". Jobs remember the resume that was sent by this name.</param>
+    public record Resume(Guid Id, string Name, string FileName, DateTime SavedUtc, string Text);
 
-    public Resume? Get()
+    /// <summary>In the order they were added.</summary>
+    public IReadOnlyList<Resume> All()
     {
+        lock (_lock) return Read();
+    }
+
+    public Resume? Find(string? name) => All().FirstOrDefault(r => Same(r.Name, name));
+
+    /// <summary>name: null for one made from the file's name.</summary>
+    public Resume Add(string? name, string fileName, string text)
+    {
+        text = Tidy(text);
+        fileName = Path.GetFileName(fileName.Trim()) is { Length: > 0 } f ? f : "Pasted text";
         lock (_lock)
         {
-            if (!File.Exists(_path)) return null;
-            try
-            {
-                var r = JsonSerializer.Deserialize<Resume>(File.ReadAllText(_path), Json);
-                return string.IsNullOrWhiteSpace(r?.Text) ? null : r;
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
+            var all = Read();
+            if (all.Count >= MaxResumes) throw new InvalidDataException($"Job Tracker keeps up to {MaxResumes} resumes. Remove one first.");
+            var resume = new Resume(Guid.NewGuid(),
+                string.IsNullOrWhiteSpace(name) ? FreeName(all, Path.GetFileNameWithoutExtension(fileName)) : CheckedName(all, name, null),
+                fileName, DateTime.UtcNow, text);
+            Write([.. all, resume]);
+            return resume;
         }
     }
 
-    public Resume Set(string fileName, string text)
+    /// <summary>Changes what isn't null. Returns the resume before and after, or null when it doesn't exist.</summary>
+    public (Resume Before, Resume After)? Update(Guid id, string? name, string? fileName, string? text)
+    {
+        if (text is not null) text = Tidy(text);
+        lock (_lock)
+        {
+            var all = Read();
+            var at = all.FindIndex(r => r.Id == id);
+            if (at < 0) return null;
+            var before = all[at];
+            var after = before with
+            {
+                Name = name is null ? before.Name : CheckedName(all, name, id),
+                FileName = fileName is null ? before.FileName : Path.GetFileName(fileName.Trim()),
+                Text = text ?? before.Text,
+                SavedUtc = text is null || text == before.Text ? before.SavedUtc : DateTime.UtcNow,
+            };
+            all[at] = after;
+            Write(all);
+            return (before, after);
+        }
+    }
+
+    public void Remove(Guid id)
+    {
+        lock (_lock)
+        {
+            var all = Read();
+            if (all.RemoveAll(r => r.Id == id) > 0) Write(all);
+        }
+    }
+
+    private List<Resume> Read()
+    {
+        try
+        {
+            if (File.Exists(_path))
+                return JsonSerializer.Deserialize<List<Resume>>(File.ReadAllText(_path), Json) ?? [];
+            if (File.Exists(_oldPath) && JsonSerializer.Deserialize<Resume>(File.ReadAllText(_oldPath), Json) is { } old && !string.IsNullOrWhiteSpace(old.Text))
+                return [old with { Id = OldId, Name = FreeName([], Path.GetFileNameWithoutExtension(old.FileName)) }];
+        }
+        catch (JsonException)
+        {
+            // A damaged file reads as none.
+        }
+        return [];
+    }
+
+    private void Write(List<Resume> all)
+    {
+        // Through another file, so a crash halfway never leaves half a list.
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(all, Json));
+        File.Move(_path + ".tmp", _path, overwrite: true);
+        File.Delete(_oldPath);
+    }
+
+    private static bool Same(string a, string? b) => string.Equals(a, b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static string CheckedName(List<Resume> all, string name, Guid? own)
+    {
+        name = name.Trim();
+        if (name.Length == 0) throw new InvalidDataException("Give the resume a name, for example Backend.");
+        if (name.Length > MaxNameChars) throw new InvalidDataException($"The name can be up to {MaxNameChars} characters.");
+        if (all.Any(r => r.Id != own && Same(r.Name, name))) throw new InvalidDataException($"There is already a resume called \"{name}\".");
+        return name;
+    }
+
+    private static string FreeName(List<Resume> all, string? wanted)
+    {
+        wanted = string.IsNullOrWhiteSpace(wanted) ? "Resume" : wanted.Trim();
+        if (wanted.Length > MaxNameChars - 5) wanted = wanted[..(MaxNameChars - 5)].TrimEnd();
+        var name = wanted;
+        for (var n = 2; all.Any(r => Same(r.Name, name)); n++) name = $"{wanted} ({n})";
+        return name;
+    }
+
+    private static string Tidy(string text)
     {
         text = Clean(text);
         if (text.Length == 0) throw new InvalidDataException("No text was found in the resume.");
-        if (text.Length > MaxChars) text = text[..MaxChars];
-        var resume = new Resume(Path.GetFileName(fileName.Trim()) is { Length: > 0 } f ? f : "Pasted text", DateTime.UtcNow, text);
-        lock (_lock) File.WriteAllText(_path, JsonSerializer.Serialize(resume, Json));
-        return resume;
-    }
-
-    public void Clear()
-    {
-        lock (_lock) File.Delete(_path);
+        return text.Length > MaxChars ? text[..MaxChars] : text;
     }
 
     /// <summary>Reads the text out of a .pdf, .docx, .txt or .md file.</summary>

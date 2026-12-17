@@ -15,6 +15,7 @@ const foundJob = (over: Partial<FoundJob> = {}): FoundJob => ({
   snippet: 'About the role.',
   foundUtc: '2026-12-02T10:00:00Z',
   match: 82,
+  resume: null,
   ...over,
 });
 
@@ -32,13 +33,13 @@ const company = (over: Partial<WatchedCompany> = {}): WatchedCompany => ({
 
 function fakeApi(jobs: FoundJob[], companies: WatchedCompany[]): Record<string, ReturnType<typeof vi.fn>> {
   return {
-    found: vi.fn(async () => ({ total: jobs.length + 5, matching: jobs.length, notStated: 0, hasResume: true, jobs })),
+    found: vi.fn(async () => ({ total: jobs.length + 5, matching: jobs.length, notStated: 0, hasResume: true, resumes: ['Backend'], jobs })),
     count: vi.fn(async () => jobs.length),
     details: vi.fn(
       async (id: string): Promise<FoundJobDetails> => ({
         job: jobs.find((j) => j.id === id) ?? foundJob({ id }),
         description: 'The whole description.',
-        match: { percent: 82, have: ['C#', 'Docker'], missing: ['Kafka'], why: null },
+        match: { percent: 82, have: ['C#', 'Docker'], missing: ['Kafka'], why: null, resume: null, sent: false, resumes: [] },
       }),
     ),
     companies: vi.fn(async () => companies),
@@ -111,9 +112,38 @@ describe('Board', () => {
     expect(text()).toContain('Kafka');
   });
 
+  it('names the resume that fits best, and shows how the others do', async () => {
+    const { board, text } = await open([foundJob({ resume: 'Backend' })]);
+    api['details'].mockResolvedValue({
+      job: foundJob(),
+      description: 'C#',
+      match: { percent: 82, have: ['C#'], missing: ['Kafka'], why: null, resume: 'Backend', sent: false, resumes: [{ name: 'Backend', percent: 82 }, { name: 'Full stack', percent: 40 }] },
+    });
+    expect(text()).toContain('📄 Backend');
+    await board.select(board.jobs()[0]);
+    expect(text()).toContain('match with Backend');
+    expect(text()).toContain('Full stack 40%');
+    expect(text()).toContain('Not in Backend');
+  });
+
+  it('asks which resume was sent when there are several, without guessing', async () => {
+    const { board, text } = await open([foundJob()]);
+    board.startApply(board.jobs()[0]);
+    expect(text()).not.toContain('Which resume?');
+    board.resumes.set(['Backend', 'Full stack']);
+    expect(text()).toContain('Which resume?');
+    await board.applied(board.applying()[0]);
+    expect(api['applied']).toHaveBeenLastCalledWith('f1', today(), null);
+
+    board.startApply(foundJob({ id: 'f2' }));
+    board.sentResume['f2'] = 'Full stack';
+    await board.applied(board.applying()[0]);
+    expect(api['applied']).toHaveBeenLastCalledWith('f2', today(), 'Full stack');
+  });
+
   it('says why there is no match', async () => {
     const { board, text } = await open();
-    api['details'].mockResolvedValue({ job: foundJob({ match: null }), description: null, match: { percent: null, have: [], missing: [], why: 'noDescription' } });
+    api['details'].mockResolvedValue({ job: foundJob({ match: null }), description: null, match: { percent: null, have: [], missing: [], why: 'noDescription', resume: null, sent: false, resumes: [] } });
     await board.select(board.jobs()[0]);
     expect(text()).toContain('gives no description for the job');
   });
@@ -127,7 +157,7 @@ describe('Board', () => {
     expect(api['applied']).not.toHaveBeenCalled();
 
     await board.applied(board.applying()[0]);
-    expect(api['applied']).toHaveBeenCalledWith('f1', today());
+    expect(api['applied']).toHaveBeenCalledWith('f1', today(), null);
     expect(board.applying()).toEqual([]);
     expect(board.jobs()).toEqual([]);
     expect(board.selected()).toBeNull();
@@ -192,7 +222,7 @@ describe('Board', () => {
 
   it('filters by workplace, remembers it, and says how many postings do not say', async () => {
     const { board, fixture, text } = await open();
-    api['found'].mockResolvedValue({ total: 60, matching: 3, notStated: 40, hasResume: true, jobs: [foundJob({ workplace: 'hybrid' })] });
+    api['found'].mockResolvedValue({ total: 60, matching: 3, notStated: 40, hasResume: true, resumes: ['Backend'], jobs: [foundJob({ workplace: 'hybrid' })] });
     const select = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[name=workplace]')!;
     expect([...select.options].map((o) => o.text)).toEqual(['All', 'On-site', 'Hybrid', 'Remote', 'Not stated']);
     select.value = 'hybrid';
@@ -282,9 +312,9 @@ describe('Board', () => {
     api['found'].mockReturnValueOnce(new Promise((done) => (answerOld = done)));
     const old = board.applyFilter();
     await vi.waitFor(() => expect(api['found']).toHaveBeenCalledTimes(2));
-    api['found'].mockResolvedValueOnce({ total: 6, matching: 1, notStated: 0, hasResume: true, jobs: [foundJob({ id: 'new' })] });
+    api['found'].mockResolvedValueOnce({ total: 6, matching: 1, notStated: 0, hasResume: true, resumes: ['Backend'], jobs: [foundJob({ id: 'new' })] });
     await board.applyFilter();
-    answerOld({ total: 6, matching: 1, notStated: 0, hasResume: true, jobs: [foundJob({ id: 'old' })] });
+    answerOld({ total: 6, matching: 1, notStated: 0, hasResume: true, resumes: ['Backend'], jobs: [foundJob({ id: 'old' })] });
     await old;
     expect(board.jobs().map((j) => j.id)).toEqual(['new']);
   });

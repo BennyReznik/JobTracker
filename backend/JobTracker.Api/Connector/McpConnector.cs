@@ -25,9 +25,9 @@ public static class McpConnector
         - Start by calling get_profile for today's date and what the user wrote about themselves.
         - When the user gives a job link, read it with your own web tools. If you can't (LinkedIn and other pages that need a login), ask them to paste the job text.
         - Before adding a job, call list_jobs to check whether it is already tracked, including jobs they skipped. If it is, say so and update it instead of adding a duplicate.
-        - When the user shares a job, also judge the fit: call get_resume and compare it with the posting. Give a short verdict (good fit, stretch or poor fit), the main strengths and gaps, and anything from their profile that rules it out, such as location or office days. Then offer three choices: apply with the resume only, have you draft a cover letter, or skip it.
+        - When the user shares a job, also judge the fit: call get_resume and compare it with the posting. Give a short verdict (good fit, stretch or poor fit), the main strengths and gaps, and anything from their profile that rules it out, such as location or office days. They can have several resumes, for different kinds of jobs: say which one fits this job best. Then offer three choices: apply with a resume only, have you draft a cover letter, or skip it.
         - Cover letters: short and plain, about 150-250 words, using only facts from the resume and profile. Never invent experience; if a claim isn't in the resume, ask the user first.
-        - Add jobs with add_job, with the fit verdict, strengths and gaps in the notes. Pass the whole text of the posting as posting: Job Tracker keeps it, as postings disappear, and works out a match percentage from it. When they decide, set the status: applied (with the date) when they apply, or skipped with the reason in the notes. When they report news (an interview, a rejection or an offer), find the job with list_jobs and call update_job; use notesAppend for a dated line such as "Outcome: rejection received on 2026-12-01."
+        - Add jobs with add_job, with the fit verdict, strengths and gaps in the notes. Pass the whole text of the posting as posting: Job Tracker keeps it, as postings disappear, and works out a match percentage from it. When they decide, set the status: applied (with the date, and the resume they sent) when they apply, or skipped with the reason in the notes. When they report news (an interview, a rejection or an offer), find the job with list_jobs and call update_job; use notesAppend for a dated line such as "Outcome: rejection received on 2026-12-01."
         - Job Tracker also finds jobs: it watches companies' job boards (watch_company) and lists all their jobs that aren't tracked yet in list_found_jobs, which filters them. These are leads, not jobs the user chose: check their fit like any shared job, then add_found_job or skip_found_job as the user decides. Skipping always needs the user's reason.
         - Afterwards, tell the user in a sentence or two what you saved and what is missing.
 
@@ -50,7 +50,7 @@ public static class McpConnector
 public class JobMcpTools
 {
     [McpServerTool(Name = "get_profile", Title = "Get the user's profile", ReadOnly = true, Idempotent = true)]
-    [Description("Today's date, what the user wrote about themselves (where they live, preferences, skills) and whether they added a resume. Use it for commute estimates and fit notes.")]
+    [Description("Today's date, what the user wrote about themselves (where they live, preferences, skills) and the names of their resumes. Use it for commute estimates and fit notes.")]
     public static string GetProfile(ProfileStore store, ResumeStore resumes)
     {
         var profile = store.Get();
@@ -60,19 +60,31 @@ public class JobMcpTools
             profile = string.IsNullOrWhiteSpace(profile)
                 ? "(The user hasn't written a profile, so leave the commute fields empty.)"
                 : profile,
-            hasResume = resumes.Get() is not null,
+            resumes = resumes.All().Select(r => r.Name),
         }, JobToolKit.Json);
     }
 
-    [McpServerTool(Name = "get_resume", Title = "Get the user's resume", ReadOnly = true, Idempotent = true)]
-    [Description("The user's resume as plain text. Use it to judge how well a job fits and to draft cover letters; only state facts that are in it.")]
-    public static string GetResume(ResumeStore resumes)
+    [McpServerTool(Name = "get_resume", Title = "Get the user's resumes", ReadOnly = true, Idempotent = true)]
+    [Description("The user's resumes as plain text; they can have several, for different kinds of jobs. Use them to judge how well a job fits and to draft cover letters; only state facts that are in them, and for a cover letter use the resume it goes with.")]
+    public static string GetResume(ResumeStore resumes, [Description("Only the resume with this name; omit for all")] string? name = null)
     {
-        var r = resumes.Get();
-        return r is null
-            ? "The user hasn't added a resume yet. Ask them to add it in Job Tracker (the Your profile button), or to paste it here."
-            : $"Resume ({r.FileName}, saved {r.SavedUtc:yyyy-MM-dd}):\n\n{r.Text}";
+        var all = resumes.All();
+        if (all.Count == 0)
+            return "The user hasn't added a resume yet. Ask them to add it in Job Tracker (the Your profile button), or to paste it here.";
+        if (!string.IsNullOrWhiteSpace(name)) all = [FindResume(resumes, name)];
+        return string.Join("\n\n----\n\n", all.Select(r => $"Resume \"{r.Name}\" ({r.FileName}, saved {r.SavedUtc:yyyy-MM-dd}):\n\n{r.Text}"));
     }
+
+    private static ResumeStore.Resume FindResume(ResumeStore resumes, string name) =>
+        resumes.Find(name) ?? throw new McpException(resumes.All() is { Count: > 0 } all
+            ? $"No resume called \"{name.Trim()}\". The user's resumes: {string.Join(", ", all.Select(r => $"\"{r.Name}\""))}."
+            : "The user hasn't added a resume in Job Tracker yet, so leave resume out and put the file they sent in the notes.");
+
+    /// <summary>The resume the AI says was sent, as the user spells its name. Empty clears it; the job's own is fine, also when that resume was removed.</summary>
+    private static string? ResumeName(ResumeStore resumes, string? name, Job? job = null) =>
+        string.IsNullOrWhiteSpace(name) || string.Equals(name.Trim(), job?.Resume, StringComparison.OrdinalIgnoreCase)
+            ? name is { Length: > 0 } ? job?.Resume ?? "" : name
+            : FindResume(resumes, name).Name;
 
     [McpServerTool(Name = "list_jobs", Title = "List tracked jobs", ReadOnly = true, Idempotent = true)]
     [Description("List the jobs in the tracker (id, company, role, status, applied date, location), newest first. Optionally filter by text in company, role or location.")]
@@ -93,6 +105,7 @@ public class JobMcpTools
     [Description("Add a new job to the tracker. Check list_jobs first so you don't add a duplicate.")]
     public static async Task<string> AddJob(
         AppDbContext db,
+        ResumeStore resumes,
         [Description("Company name")] string company,
         [Description("Job title")] string role,
         [Description("wishlist, applied, interviewing, offer, rejected, withdrawn or skipped (decided not to apply; put the reason in notes)")] string status = "wishlist",
@@ -109,10 +122,11 @@ public class JobMcpTools
         [Description("Minutes by public transport, high estimate")] int? transitMax = null,
         string? transitNote = null,
         [Description("The whole text of the posting, as it is on the page (not a summary). Kept for the match percentage.")] string? posting = null,
+        [Description("The name of the resume they sent, from get_profile")] string? resume = null,
         CancellationToken ct = default)
     {
         var fields = Fields(company, role, status, applied, nextStep, nextDate, url, notes, location,
-            carMin, carMax, carNote, transitMin, transitMax, transitNote, notesAppend: null);
+            carMin, carMax, carNote, transitMin, transitMax, transitNote, notesAppend: null, ResumeName(resumes, resume));
         var input = Merge(null, fields, out _);
         if (JobRules.Validate(input) is { } errors) throw new McpException(JobRules.Describe(errors));
 
@@ -128,6 +142,7 @@ public class JobMcpTools
     [Description("Change fields of a tracked job. Give only the fields to change; an empty string clears a field. Use notesAppend to add a line to the end of the notes.")]
     public static async Task<string> UpdateJob(
         AppDbContext db,
+        ResumeStore resumes,
         [Description("Job id from list_jobs")] string id,
         string? company = null,
         string? role = null,
@@ -146,12 +161,13 @@ public class JobMcpTools
         string? transitNote = null,
         [Description("Text to add at the end of the notes")] string? notesAppend = null,
         [Description("The whole text of the posting, as it is on the page (not a summary). Kept for the match percentage; an empty string removes it.")] string? posting = null,
+        [Description("The name of the resume they sent, from get_profile")] string? resume = null,
         CancellationToken ct = default)
     {
         var job = await JobToolKit.FindJob(db, id, ct, track: true)
             ?? throw new McpException("No job with that id. Call list_jobs to find it.");
         var fields = Fields(company, role, status, applied, nextStep, nextDate, url, notes, location,
-            carMin, carMax, carNote, transitMin, transitMax, transitNote, notesAppend);
+            carMin, carMax, carNote, transitMin, transitMax, transitNote, notesAppend, ResumeName(resumes, resume, job));
         var input = Merge(job, fields, out var changed);
         if (changed.Length == 0 && posting is null) return "Nothing changed.";
         if (JobRules.Validate(input) is { } errors) throw new McpException(JobRules.Describe(errors));
@@ -172,7 +188,7 @@ public class JobMcpTools
     // ---- Job search: the Found inbox (see Search/) ----
 
     [McpServerTool(Name = "list_found_jobs", Title = "List jobs found on watched job boards", ReadOnly = true, Idempotent = true)]
-    [Description("The jobs Job Tracker found on the job boards of the companies the user watches, waiting for the user to add or skip them (id, company, role, location, workplace, link, posted date, the start of the description, and match: a rough percentage of the job's skills that are in the resume, null when unknown; judge the fit yourself), newest first, at most 50 at a time. There can be hundreds, so filter. A filter left out is the one the user last used on the page; give an empty string for no filter. Also lists the watched companies.")]
+    [Description("The jobs Job Tracker found on the job boards of the companies the user watches, waiting for the user to add or skip them (id, company, role, location, workplace, link, posted date, the start of the description, and match: a rough percentage of the job's skills that are in the resume that fits best, named in resume when there are several, null when unknown; judge the fit yourself), newest first, at most 50 at a time. There can be hundreds, so filter. A filter left out is the one the user last used on the page; give an empty string for no filter. Also lists the watched companies.")]
     public static async Task<string> ListFoundJobs(
         AppDbContext db,
         JobMatcher matcher,
@@ -187,7 +203,7 @@ public class JobMcpTools
         var used = new { Keywords = keywords ?? last.Keywords, Locations = locations ?? last.Locations, Exclude = exclude ?? last.Exclude, Workplace = SearchFilter.WorkplaceChoice(workplace ?? last.Workplace) };
         var list = await FoundJobList.ReadAsync(db, new SearchFilter(used.Keywords, used.Locations, used.Exclude, used.Workplace), [], ct);
         var found = list.Jobs.Skip(Math.Max(0, skip)).Take(50);
-        var resume = matcher.Now();
+        var resumes = matcher.Now();
         var companies = await db.WatchedCompanies.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
         return JsonSerializer.Serialize(new
         {
@@ -195,12 +211,13 @@ public class JobMcpTools
             total = list.Total,
             matching = list.Jobs.Count,
             leftOutAsWorkplaceNotStated = list.LeftOutAsNotStated,
-            found = found.Select(f => new
+            found = found.Select(f => (Job: f, Match: resumes.Match(f))).Select(m => new
             {
-                f.Id, f.Company, f.Role, f.Location, Workplace = f.Workplace?.ToString(), f.Url,
-                Posted = f.PostedUtc?.ToString("yyyy-MM-dd"),
-                Match = resume.Match(f).Percent,
-                Description = f.Snippet,
+                m.Job.Id, m.Job.Company, m.Job.Role, m.Job.Location, Workplace = m.Job.Workplace?.ToString(), m.Job.Url,
+                Posted = m.Job.PostedUtc?.ToString("yyyy-MM-dd"),
+                Match = m.Match.Percent,
+                m.Match.Resume,
+                Description = m.Job.Snippet,
             }),
             watching = companies.Select(c => new
             {
@@ -272,7 +289,7 @@ public class JobMcpTools
     private static Dictionary<string, JsonElement> Fields(
         string? company, string? role, string? status, string? applied, string? nextStep, string? nextDate,
         string? url, string? notes, string? location, int? carMin, int? carMax, string? carNote,
-        int? transitMin, int? transitMax, string? transitNote, string? notesAppend)
+        int? transitMin, int? transitMax, string? transitNote, string? notesAppend, string? resume)
     {
         var d = new Dictionary<string, JsonElement>();
         void Put(string key, object? value)
@@ -283,7 +300,7 @@ public class JobMcpTools
         Put("nextStep", nextStep); Put("nextDate", nextDate); Put("url", url); Put("notes", notes);
         Put("location", location); Put("carMin", carMin); Put("carMax", carMax); Put("carNote", carNote);
         Put("transitMin", transitMin); Put("transitMax", transitMax); Put("transitNote", transitNote);
-        Put("notesAppend", notesAppend);
+        Put("notesAppend", notesAppend); Put("resume", resume);
         return d;
     }
 }
@@ -305,10 +322,10 @@ public class JobMcpPrompts
     [Description("Check a job against your resume and get a recommendation: apply, draft a cover letter, or skip.")]
     public static string JobFit([Description("A job link or the full job description")] string posting) =>
         $"""
-        Should I apply to this job? Follow the Job Tracker instructions: get my profile and my resume, read the
+        Should I apply to this job? Follow the Job Tracker instructions: get my profile and my resumes, read the
         posting (if it's a link you can't open, ask me to paste the text) and check list_jobs in case I already
         applied or skipped it. Then tell me briefly how well it fits: strengths, gaps, and anything in my profile
-        that rules it out. End by asking whether I want to apply with my resume only, have you draft a cover
+        that rules it out, and which resume to send if I have several. End by asking whether I want to apply with my resume only, have you draft a cover
         letter, or skip it. Add it to the tracker once I decide.
 
         {posting}
@@ -318,7 +335,7 @@ public class JobMcpPrompts
     [Description("Draft a short cover letter for a job, using only facts from your resume.")]
     public static string CoverLetter([Description("The company and role, a job link, or the job description")] string job) =>
         $"""
-        Draft a short cover letter for this job. Get my profile and my resume first, and find the job in
+        Draft a short cover letter for this job. Get my profile and my resumes first, and find the job in
         list_jobs if it's tracked. Keep it plain and about 150-250 words, and only use facts that are in my
         resume or profile; if something would help but isn't there, ask me instead of guessing. Show me the
         draft, then add a line to the job's notes with notesAppend saying a cover letter was drafted.

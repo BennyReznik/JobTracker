@@ -66,23 +66,27 @@ export class JobService {
     return firstValueFrom(this.http.get<{ connected: boolean; sinceUtc?: string | null }>('/api/ai/status'));
   }
 
-  getResume(): Promise<Resume> {
-    return firstValueFrom(this.http.get<Resume>('/api/resume'));
+  getResumes(): Promise<Resume[]> {
+    return firstValueFrom(this.http.get<Resume[]>('/api/resumes'));
   }
 
-  /** Sends a .pdf, .docx, .txt or .md file; the server keeps only its text. */
-  uploadResume(file: File): Promise<Resume> {
+  /** Sends a .pdf, .docx, .txt or .md file; the server keeps only its text. `replace`: the resume it's the new file of. */
+  uploadResume(file: File, replace?: string): Promise<Resume> {
     const body = new FormData();
     body.append('file', file, file.name);
-    return firstValueFrom(this.http.post<Resume>('/api/resume/upload', body));
+    return firstValueFrom(this.http.post<Resume>('/api/resumes/upload', body, { params: replace ? { replace } : {} }));
   }
 
-  saveResumeText(text: string, fileName: string | null): Promise<Resume> {
-    return firstValueFrom(this.http.put<Resume>('/api/resume', { text, fileName }));
+  addResume(name: string, text: string): Promise<Resume> {
+    return firstValueFrom(this.http.post<Resume>('/api/resumes', { name, text }));
   }
 
-  deleteResume(): Promise<void> {
-    return firstValueFrom(this.http.delete<void>('/api/resume'));
+  updateResume(id: string, name: string, text: string): Promise<Resume> {
+    return firstValueFrom(this.http.put<Resume>(`/api/resumes/${id}`, { name, text }));
+  }
+
+  deleteResume(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/resumes/${id}`));
   }
 
   /** A newer release on GitHub (the downloaded program asks once per start), or null. */

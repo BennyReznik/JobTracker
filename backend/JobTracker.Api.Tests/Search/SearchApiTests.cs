@@ -272,7 +272,7 @@ public class SearchApiTests : IAsyncLifetime
         Assert.False((bool)(await List())["hasResume"]!);
         Assert.Null((await Found())[0]!["match"]);
 
-        await _http.PutAsJsonAsync("/api/resume", new { text = "Backend developer: C#, SQL, Docker" });
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Main", text = "Backend developer: C#, SQL, Docker" });
 
         var list = await List("?sort=match");
         Assert.True((bool)list["hasResume"]!);

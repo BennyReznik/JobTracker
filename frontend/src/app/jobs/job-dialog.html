@@ -41,6 +41,20 @@
       </label>
       <label>Date applied <input type="date" name="applied" [(ngModel)]="form.applied" /></label>
 
+      @if (resumes().length || form.resume) {
+        <label class="wide">Resume sent
+          <select name="resume" [(ngModel)]="form.resume">
+            <option [ngValue]="null">Not set</option>
+            @for (r of resumes(); track r) {
+              <option [ngValue]="r">{{ r }}</option>
+            }
+            @if (form.resume && !resumes().includes(form.resume)) {
+              <option [ngValue]="form.resume">{{ form.resume }} (no longer saved)</option>
+            }
+          </select>
+        </label>
+      }
+
       <label>Next step <input name="nextStep" [(ngModel)]="form.nextStep" /></label>
       <label>Next step date <input type="date" name="nextDate" [(ngModel)]="form.nextDate" /></label>
 

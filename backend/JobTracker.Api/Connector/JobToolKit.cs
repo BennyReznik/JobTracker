@@ -17,6 +17,7 @@ public static class JobToolKit
         Filling the fields:
         - status: "wishlist" for a job the user is only considering; "applied" only if they say they applied.
         - applied: the date they applied (yyyy-MM-dd), only if they applied.
+        - resume: the name of the resume they sent (get_profile lists them), only if they said which one; don't guess.
         - url: the posting link, if you have one.
         - location: city and, if known, the address and work arrangement (remote, hybrid with N office days, on-site).
         - carMin/carMax/transitMin/transitMax (minutes) with short carNote/transitNote: only when the user's profile says where they live. They are estimates; say so in the notes.
@@ -47,6 +48,7 @@ public static class JobToolKit
                 j.Role,
                 Status = j.Status.ToString().ToLowerInvariant(),
                 j.Applied,
+                j.Resume,
                 j.Location,
             });
         return JsonSerializer.Serialize(hits, Json);
@@ -123,7 +125,8 @@ public static class JobToolKit
             CarNote: S("carNote", job?.CarNote),
             TransitMin: N("transitMin", job?.TransitMin),
             TransitMax: N("transitMax", job?.TransitMax),
-            TransitNote: S("transitNote", job?.TransitNote));
+            TransitNote: S("transitNote", job?.TransitNote),
+            Resume: S("resume", job?.Resume));
 
         changed = changes.Distinct().ToArray();
         return result;

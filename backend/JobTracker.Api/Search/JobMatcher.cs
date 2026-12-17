@@ -9,7 +9,16 @@ namespace JobTracker.Api.Search;
 /// How well a job fits the resume. Percent is null when it can't be said, and Why says why: "noResume",
 /// "noDescription" (the board's list has none) or "fewSkills" (too few known skills in the posting).
 /// </summary>
-public record JobMatch(int? Percent, IReadOnlyList<string> Have, IReadOnlyList<string> Missing, string? Why);
+/// <param name="Resume">Which resume this is about; null when there is only one.</param>
+/// <param name="Sent">The job says this resume was sent, so it's used even when another fits better.</param>
+/// <param name="Resumes">The percentage of each resume, best first; empty when there is only one.</param>
+public record JobMatch(int? Percent, IReadOnlyList<string> Have, IReadOnlyList<string> Missing, string? Why,
+    string? Resume = null, bool Sent = false, IReadOnlyList<ResumePercent>? Resumes = null)
+{
+    public IReadOnlyList<ResumePercent> Resumes { get; init; } = Resumes ?? [];
+}
+
+public record ResumePercent(string Name, int Percent);
 
 /// <summary>
 /// Estimates how well a job fits the resume, on this computer and without AI: the part of the job's skills
@@ -28,34 +37,66 @@ public sealed partial class JobMatcher(ResumeStore resumes)
     // Reading the skills of thousands of postings takes a moment, so it's done once for each text.
     private readonly ConcurrentDictionary<Guid, JobText> _read = new();
 
-    /// <summary>The matcher for the resume as it is now; use one for a whole list.</summary>
-    public ForResume Now() => new(this, resumes.Get()?.Text);
+    /// <summary>The matcher for the resumes as they are now; use one for a whole list.</summary>
+    public ForResumes Now() => new(this, resumes.All());
 
-    public sealed class ForResume
+    /// <summary>Compares jobs with every resume; a job's match is that of the resume that fits it best.</summary>
+    public sealed class ForResumes
     {
         private readonly JobMatcher _matcher;
-        private readonly HashSet<string>? _skills;
-        private readonly HashSet<string> _words = [];
+        private readonly ForResume[] _resumes;
 
-        internal ForResume(JobMatcher matcher, string? resume)
+        internal ForResumes(JobMatcher matcher, IReadOnlyList<ResumeStore.Resume> resumes)
         {
             _matcher = matcher;
-            if (resume is null) return;
-            _skills = Skills.InResume(resume);
-            _words = Words(resume);
-            if (_words.Contains("fullstack")) _words.UnionWith(["backend", "frontend"]);
+            _resumes = resumes.Select(r => new ForResume(r.Name, r.Text)).ToArray();
         }
 
-        public bool HasResume => _skills is not null;
+        public bool HasResume => _resumes.Length > 0;
+        public IEnumerable<string> Names => _resumes.Select(r => r.Name);
 
         public JobMatch Match(FoundJob job) => Match(job.Id, job.Role, job.Description);
 
-        /// <summary>id: the job's own, so its text is read only once.</summary>
-        public JobMatch Match(Guid id, string role, string? description)
+        /// <param name="id">The job's own, so its text is read only once.</param>
+        /// <param name="sent">The resume the user sent to this job: the match is that one's, if it's still there.</param>
+        public JobMatch Match(Guid id, string role, string? description, string? sent = null)
         {
-            if (_skills is null) return new(null, [], [], "noResume");
+            if (!HasResume) return new(null, [], [], "noResume");
             if (string.IsNullOrWhiteSpace(description)) return new(null, [], [], "noDescription");
             var text = _matcher.Read(id, role, description);
+            if (_resumes.Length == 1) return _resumes[0].Match(text);
+
+            // The sort keeps the order they were added in for equal ones.
+            var matches = _resumes.Select(r => (r.Name, Match: r.Match(text)))
+                .OrderByDescending(m => m.Match.Percent ?? m.Match.Have.Count).ToList();
+            var sentAt = sent is null ? -1 : matches.FindIndex(m => string.Equals(m.Name, sent, StringComparison.OrdinalIgnoreCase));
+            var used = matches[Math.Max(sentAt, 0)];
+            return used.Match with
+            {
+                Resume = used.Name,
+                Sent = sentAt >= 0,
+                Resumes = matches.Where(m => m.Match.Percent is not null).Select(m => new ResumePercent(m.Name, m.Match.Percent!.Value)).ToList(),
+            };
+        }
+    }
+
+    private sealed class ForResume
+    {
+        private readonly HashSet<string> _skills;
+        private readonly HashSet<string> _words;
+
+        public ForResume(string name, string text)
+        {
+            Name = name;
+            _skills = Skills.InResume(text);
+            _words = Words(text);
+            if (_words.Contains("fullstack")) _words.UnionWith(["backend", "frontend"]);
+        }
+
+        public string Name { get; }
+
+        public JobMatch Match(JobText text)
+        {
             var have = text.Needs.Where(n => n.AnyOf.Any(_skills.Contains)).ToList();
             var missing = text.Needs.Except(have).OrderByDescending(n => n.Weight).Select(n => string.Join(" or ", n.AnyOf)).ToList();
             var known = have.OrderByDescending(n => n.Weight).SelectMany(n => n.AnyOf.Where(_skills.Contains)).Distinct().ToList();

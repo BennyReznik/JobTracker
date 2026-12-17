@@ -1,4 +1,4 @@
-import { AppInfo, Job, JobInput, Update } from './job.model';
+import { AppInfo, Job, JobInput, Resume, Update } from './job.model';
 import { JobMatches, JobPosting } from './match';
 
 /** Test helpers shared by the specs. Not part of the app (nothing outside the specs imports this file). */
@@ -21,7 +21,19 @@ export const job = (over: Partial<Job>): Job => ({
   transitMin: null,
   transitMax: null,
   transitNote: null,
+  resume: null,
   updatedUtc: '2026-12-01T10:00:00Z',
+  ...over,
+});
+
+/** A saved resume; its id is the name in lower case. */
+export const resume = (name: string, over: Partial<Resume> = {}): Resume => ({
+  id: name.toLowerCase(),
+  name,
+  fileName: `${name}.pdf`,
+  savedUtc: '2026-12-01T10:00:00Z',
+  words: 300,
+  text: `${name} developer`,
   ...over,
 });
 
@@ -34,9 +46,11 @@ export class FakeJobService {
   list = vi.fn(async () => this.jobs);
   matches: JobMatches = { matches: {}, reading: 0 };
   getMatches = vi.fn(async () => this.matches);
-  posting: JobPosting = { text: null, linkFailed: false, match: { percent: null, have: [], missing: [], why: 'noDescription' } };
+  posting: JobPosting = { text: null, linkFailed: false, match: { percent: null, have: [], missing: [], why: 'noDescription', resume: null, sent: false, resumes: [] } };
   getPosting = vi.fn(async (_id: string) => this.posting);
   savePosting = vi.fn(async (_id: string, text: string) => ({ ...this.posting, text }));
+  resumes: Resume[] = [];
+  getResumes = vi.fn(async () => this.resumes);
   getSettings = vi.fn(async () => ({ leaveFrom: '08:00', leaveTo: '09:00' }));
   saveSettings = vi.fn(async () => undefined);
   getAiStatus = vi.fn(async () => ({ connected: this.connected }));

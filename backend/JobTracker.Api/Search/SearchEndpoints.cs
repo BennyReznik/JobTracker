@@ -1,5 +1,6 @@
 using JobTracker.Api.Data;
 using JobTracker.Api.Models;
+using JobTracker.Api.Profile;
 using Microsoft.EntityFrameworkCore;
 
 namespace JobTracker.Api.Search;
@@ -12,7 +13,7 @@ public static class SearchEndpoints
 {
     public record WatchInput(string? Input, string? Name);
     public record SkipInput(string? Reason);
-    public record AppliedInput(DateOnly? Applied);
+    public record AppliedInput(DateOnly? Applied, string? Resume = null);
 
     public static void MapSearchEndpoints(this RouteGroupBuilder api)
     {
@@ -59,20 +60,21 @@ public static class SearchEndpoints
         // says (nothing: no filter); the page asks for more with "Show more". companyId can be there several times, for several companies.
         search.MapGet("/found", async (AppDbContext db, string? keywords, string? locations, string? exclude, string? workplace, Guid[] companyId, string? sort, int? take, JobMatcher matcher, CancellationToken ct) =>
         {
-            var resume = matcher.Now();
+            var resumes = matcher.Now();
             var list = await FoundJobList.ReadAsync(db, new SearchFilter(keywords, locations, exclude, workplace), companyId, ct);
             var most = Math.Clamp(take ?? 100, 1, 10_000);
             // Best match first; jobs without a percentage last, each group newest first (the order they come in).
             var jobs = sort == "match"
-                ? list.Jobs.Select(f => (Job: f, resume.Match(f).Percent)).OrderByDescending(j => j.Percent ?? -1).Take(most).ToList()
-                : list.Jobs.Take(most).Select(f => (Job: f, resume.Match(f).Percent)).ToList();
+                ? list.Jobs.Select(f => (Job: f, Match: resumes.Match(f))).OrderByDescending(j => j.Match.Percent ?? -1).Take(most).ToList()
+                : list.Jobs.Take(most).Select(f => (Job: f, Match: resumes.Match(f))).ToList();
             return new
             {
                 list.Total,
                 Matching = list.Jobs.Count,
                 NotStated = list.LeftOutAsNotStated,
-                resume.HasResume,
-                Jobs = jobs.Select(j => FoundDto(j.Job, j.Percent)),
+                resumes.HasResume,
+                Resumes = resumes.Names,
+                Jobs = jobs.Select(j => FoundDto(j.Job, j.Match)),
             };
         });
 
@@ -98,7 +100,7 @@ public static class SearchEndpoints
                 }
             }
             var match = matcher.Now().Match(found);
-            return Results.Ok(new { Job = FoundDto(found, match.Percent), found.Description, Match = match });
+            return Results.Ok(new { Job = FoundDto(found, match), found.Description, Match = match });
         });
 
         // For the header button: the jobs that match the filter the user last used.
@@ -112,8 +114,8 @@ public static class SearchEndpoints
             await FoundJobActions.AddAsync(db, id, ct) is { } job ? Results.Ok(job) : Results.NotFound());
 
         // The user sent the application on the company's site (Job Tracker can't send it). Applied: the day, by their clock.
-        search.MapPost("/found/{id:guid}/applied", async (Guid id, AppliedInput input, AppDbContext db, CancellationToken ct) =>
-            await FoundJobActions.AppliedAsync(db, id, input.Applied ?? DateOnly.FromDateTime(DateTime.Now), ct) is { } job
+        search.MapPost("/found/{id:guid}/applied", async (Guid id, AppliedInput input, AppDbContext db, ResumeStore store, CancellationToken ct) =>
+            await FoundJobActions.AppliedAsync(db, id, input.Applied ?? DateOnly.FromDateTime(DateTime.Now), store.Find(input.Resume)?.Name, ct) is { } job
                 ? Results.Ok(job) : Results.NotFound());
 
         search.MapPost("/found/{id:guid}/skip", async (Guid id, SkipInput input, AppDbContext db, CancellationToken ct) =>
@@ -159,7 +161,7 @@ public static class SearchEndpoints
     };
 
     /// <summary>A found job for the page: all but the whole description.</summary>
-    private static object FoundDto(FoundJob f, int? match) => new
+    private static object FoundDto(FoundJob f, JobMatch match) => new
     {
         f.Id,
         f.Company,
@@ -170,7 +172,8 @@ public static class SearchEndpoints
         f.PostedUtc,
         f.Snippet,
         f.FoundUtc,
-        Match = match,
+        Match = match.Percent,
+        match.Resume,
     };
 
     /// <summary>A comma-separated setting, tidied: "a ,b,, c" -> "a, b, c".</summary>

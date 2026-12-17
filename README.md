@@ -86,7 +86,12 @@ your experience goes. A posting without a description, or with too few known ski
 The jobs in the tracker show it too, when Job Tracker has the posting's text. It reads the link of each tracked job once
 and keeps the text, as postings disappear. Some sites don't let programs read them, and a closed job may no longer be
 there: open the job and paste the posting under **Posting text**. Your AI saves the text with the jobs it adds. The
-percentage always compares with your resume as it is now, not the version you applied with.
+percentage always compares with the resume's text as it is now.
+
+**Several resumes.** Add one for each kind of job under **Your profile**, say Backend and Full stack (up to 10). Each job is
+compared with all of them and shows the best percentage with that resume's name; open the job to see how the others do.
+When you apply, pick the one you sent under **Resume sent** (your AI can do it too): the job then keeps showing the match
+with that one. It stays on the job when you rename the resume or remove it later.
 
 Only the companies' public job lists and the postings your tracked jobs link to are read; nothing about you is sent.
 No AI runs in the background: the AI is used only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's
@@ -137,7 +142,7 @@ Apps that connect by address need Job Tracker to be running. Apps that start `Jo
 
 The downloaded program keeps your data outside its own folder, so every version finds it: **Documents\JobTracker** on Windows and **~/JobTracker** on Mac and Linux. The page says where the first time it opens. (With Docker it's the `data` folder next to `docker-compose.yml`.)
 
-The jobs are in one file, `jobs.db`; the folder also holds `profile.json` and your resume. It's created on first run. While the program runs you may also see `jobs.db-wal` and `jobs.db-shm`; they're part of the database, so keep the three files together.
+The jobs are in one file, `jobs.db`; the folder also holds `profile.json` and your resumes (`resumes.json`). It's created on first run. While the program runs you may also see `jobs.db-wal` and `jobs.db-shm`; they're part of the database, so keep the three files together.
 
 - **Backup:** stop the program, then copy the data folder somewhere safe.
 - **Restore:** stop the program, put the backed-up `jobs.db` into the data folder, start it again.
@@ -193,8 +198,11 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 |---|---|---|
 | GET/POST | /api/jobs | list / create |
 | GET/PUT/DELETE | /api/jobs/{id} | read / update / delete |
-| GET | /api/jobs/matches | the match with the resume, in percent, of each job whose posting is known |
+| GET | /api/jobs/matches | the match of each job whose posting is known: `{ percent, resume }`, the resume named when there are several |
 | GET/PUT | /api/jobs/{id}/posting | a job's posting and its match / save its text (`{ "text": "…" }`) |
+| GET/POST | /api/resumes | your resumes / add one as text (`{ "name": "Backend", "text": "…" }`) |
+| POST | /api/resumes/upload | add one from a file; `?replace={id}` gives a resume a new file |
+| PUT/DELETE | /api/resumes/{id} | change the name or text / remove |
 | GET/PUT | /api/settings | leaving-time window (HH:mm) |
 | GET/PUT | /api/profile | "About you" text for AI apps |
 | GET/POST | /api/search/companies | watched companies / watch one (`{ "input": "<careers page or job link>" }`) |
@@ -202,7 +210,7 @@ cd frontend && npm ci && npm start          # http://localhost:4200, sends /api 
 | POST | /api/search/check | read every watched job board now |
 | GET | /api/search/found | found jobs waiting to be added or skipped; filter with `keywords`, `locations`, `exclude`, `workplace` (`onSite`, `hybrid`, `remote`, `notStated`), `companyId` (repeat it for several companies); `sort` (`newest`, `match`) and `take` |
 | GET | /api/search/found/{id} | one found job with its description and match with the resume |
-| POST | /api/search/found/{id}/applied | add as Applied (`{ "applied": "2026-12-15" }`) |
+| POST | /api/search/found/{id}/applied | add as Applied (`{ "applied": "2026-12-15", "resume": "Backend" }`) |
 | POST | /api/search/found/{id}/add, /skip | add as Wishlist / skip (`{ "reason": "…" }`) |
 | GET/PUT | /api/search/settings | the filter last used, and hours between checks |
 | GET | /api/ai/connect | what the Connect screen needs |

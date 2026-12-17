@@ -26,6 +26,8 @@ export interface FoundJob {
   foundUtc: string;
   /** How well it matches the resume, in percent; null when that can't be said. */
   match: number | null;
+  /** The resume that fits it best; null when there is only one. */
+  resume: string | null;
 }
 
 /** One job with its whole description and what of it is in the resume. */
@@ -57,6 +59,8 @@ export interface FoundList {
   /** Jobs the workplace filter leaves out only because their posting doesn't say. */
   notStated: number;
   hasResume: boolean;
+  /** The names of the user's resumes. */
+  resumes: string[];
   jobs: FoundJob[];
 }
 
@@ -116,9 +120,9 @@ export class SearchService {
     return firstValueFrom(this.http.get<FoundJobDetails>(`/api/search/found/${id}`));
   }
 
-  /** The user applied on that day (yyyy-mm-dd): the job goes into the tracker as Applied. */
-  applied(id: string, day: string): Promise<Job> {
-    return firstValueFrom(this.http.post<Job>(`/api/search/found/${id}/applied`, { applied: day }));
+  /** The user applied on that day (yyyy-mm-dd), with that resume if they said which: the job goes into the tracker as Applied. */
+  applied(id: string, day: string, resume: string | null): Promise<Job> {
+    return firstValueFrom(this.http.post<Job>(`/api/search/found/${id}/applied`, { applied: day, resume }));
   }
 
   add(id: string): Promise<Job> {

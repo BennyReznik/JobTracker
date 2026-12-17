@@ -63,6 +63,8 @@ export interface JobInput {
   transitMin: number | null;
   transitMax: number | null;
   transitNote: string | null;
+  /** The name of the resume the user sent. */
+  resume: string | null;
 }
 
 /** What the API returns. */
@@ -93,16 +95,19 @@ export function emptyJob(): JobInput {
     transitMin: null,
     transitMax: null,
     transitNote: null,
+    resume: null,
   };
 }
 
-/** The resume AI apps read to judge fit and draft cover letters (only its text is kept). */
+/** A resume, for the match percentage and for AI apps to judge fit and draft cover letters (only its text is kept). */
 export interface Resume {
-  hasResume: boolean;
-  fileName?: string;
-  savedUtc?: string;
-  words?: number;
-  text?: string;
+  id: string;
+  /** What the user calls it, e.g. "Backend"; jobs remember the resume sent by it. */
+  name: string;
+  fileName: string;
+  savedUtc: string;
+  words: number;
+  text: string;
 }
 
 /**

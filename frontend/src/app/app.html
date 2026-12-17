@@ -157,8 +157,11 @@
             <div class="role">{{ j.role }}</div>
           </div>
           <div class="marks">
-            @if (matches()[j.id] !== undefined) {
-              <span class="percent" [class]="matchLevel(matches()[j.id])" title="How well the posting matches your resume as it is now. Open the job to see the skills.">{{ matches()[j.id] }}% match</span>
+            @if (matches()[j.id]; as m) {
+              <span class="percent" [class]="matchLevel(m.percent)" title="How well the posting matches your resume as it is now. Open the job to see the skills.">{{ m.percent }}% match</span>
+              @if (m.resume) {
+                <span class="dim resume-name" [title]="m.resume === j.resume ? 'The resume you sent' : 'Your resume that fits this job best'">{{ m.resume }}</span>
+              }
             }
             <span class="badge" [style.--c]="statusInfo(j.status).color">{{ statusInfo(j.status).label }}</span>
           </div>
@@ -181,6 +184,7 @@
 
         <div class="meta dim">
           @if (j.applied) { Applied {{ j.applied }} } @else { Date applied not set }
+          @if (j.resume) { <span class="sent">· sent {{ j.resume }}</span> }
         </div>
 
         @if (j.nextStep || j.nextDate) {

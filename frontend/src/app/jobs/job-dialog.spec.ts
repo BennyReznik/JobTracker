@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { JobDialog } from './job-dialog';
 import { Job } from './job.model';
 import { JobService } from './job.service';
-import { FakeJobService, job } from './testing';
+import { FakeJobService, job, resume } from './testing';
 
 describe('JobDialog', () => {
   let api: FakeJobService;
@@ -101,6 +101,24 @@ describe('JobDialog', () => {
       expect(api.remove).toHaveBeenCalledWith('Acme');
       expect(events.deleted).toEqual(['Acme']);
       expect(events.closed).toBe(1);
+    });
+  });
+
+  describe('the resume sent', () => {
+    it('is picked from the saved ones and saved with the job', async () => {
+      const dialog = open(job({ company: 'Acme' }));
+      api.resumes = [resume('Backend'), resume('Full stack')];
+      dialog.ngOnInit();
+      await vi.waitFor(() => expect(dialog.resumes()).toEqual(['Backend', 'Full stack']));
+      dialog.form.resume = 'Full stack';
+      await dialog.save();
+      expect(api.saved[0].resume).toBe('Full stack');
+    });
+
+    it('is kept by a save when that resume was removed since', async () => {
+      const dialog = open(job({ company: 'Acme', resume: 'Old one' }));
+      await dialog.save();
+      expect(api.saved[0].resume).toBe('Old one');
     });
   });
 

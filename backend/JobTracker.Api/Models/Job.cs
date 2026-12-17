@@ -23,6 +23,9 @@ public class Job
     public string? Url { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>The name of the resume the user sent (Profile/ResumeStore). Kept when that resume is removed later.</summary>
+    public string? Resume { get; set; }
+
     // Commute (from home), in minutes
     public string? Location { get; set; }
     public int? CarMin { get; set; }
@@ -51,7 +54,8 @@ public record JobInput(
     string? CarNote,
     int? TransitMin,
     int? TransitMax,
-    string? TransitNote);
+    string? TransitNote,
+    string? Resume = null);
 
 /// <summary>Single-row table with app-wide settings.</summary>
 public class AppSettings

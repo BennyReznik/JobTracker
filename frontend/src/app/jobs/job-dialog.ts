@@ -44,8 +44,12 @@ export class JobDialog implements OnInit {
   /** The posting's text in the window. */
   postingText = '';
 
+  /** The names of the saved resumes, for "Resume sent". */
+  readonly resumes = signal<string[]>([]);
+
   ngOnInit(): void {
     this.load(this.job());
+    void this.loadResumes();
   }
 
   private load(job: Job | null): void {
@@ -60,6 +64,14 @@ export class JobDialog implements OnInit {
       this.form = { ...input };
     } else {
       this.form = emptyJob();
+    }
+  }
+
+  private async loadResumes(): Promise<void> {
+    try {
+      this.resumes.set((await this.api.getResumes()).map((r) => r.name));
+    } catch {
+      // The job keeps the one it has.
     }
   }
 
@@ -171,5 +183,6 @@ function normalize(f: JobInput): JobInput {
     transitMin: n(f.transitMin),
     transitMax: n(f.transitMax),
     transitNote: s(f.transitNote),
+    resume: s(f.resume),
   };
 }

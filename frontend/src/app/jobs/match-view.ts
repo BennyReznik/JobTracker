@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { JobMatch, matchLevel } from './match';
 
-/** How well a job matches the resume: the percentage, and which skills are in the resume. Content: what to say without a posting. */
+/** How well a job matches the resume: the percentage, which skills are in it, and how the other resumes do. Content: what to say without a posting. */
 @Component({
   selector: 'app-match-view',
   template: `
@@ -9,7 +9,10 @@ import { JobMatch, matchLevel } from './match';
     @if (m.percent !== null) {
       <div class="score">
         <span class="big" [class]="level(m.percent)">{{ m.percent }}%</span>
-        <span>match with your resume</span>
+        <span>
+          match with
+          @if (m.resume) { <strong>{{ m.resume }}</strong>{{ m.sent ? ', the resume you sent' : '' }} } @else { your resume }
+        </span>
       </div>
       <div class="bar" aria-hidden="true"><span [class]="level(m.percent)" [style.width.%]="m.percent"></span></div>
     } @else {
@@ -21,15 +24,23 @@ import { JobMatch, matchLevel } from './match';
         }
       </strong>
     }
+    @if (m.resumes.length > 1) {
+      <div class="skills resumes">
+        <span class="dim">Your resumes</span>
+        @for (r of m.resumes; track r.name) {
+          <span class="skill" [class.used]="r.name === m.resume">{{ r.name }} <strong [class]="level(r.percent)">{{ r.percent }}%</strong></span>
+        }
+      </div>
+    }
     @if (m.have.length) {
       <div class="skills">
-        <span class="dim">In your resume</span>
+        <span class="dim">In {{ m.resume ?? 'your resume' }}</span>
         @for (s of m.have; track s) { <span class="skill have">{{ s }}</span> }
       </div>
     }
     @if (m.missing.length) {
       <div class="skills">
-        <span class="dim">Not in your resume</span>
+        <span class="dim">Not in {{ m.resume ?? 'your resume' }}</span>
         @for (s of m.missing; track s) { <span class="skill">{{ s }}</span> }
       </div>
     }
@@ -48,6 +59,8 @@ import { JobMatch, matchLevel } from './match';
     .skills .dim { margin-right: 3px; }
     .skill { padding: 1px 8px; border-radius: 999px; border: 1px dashed var(--border); font-size: 12.5px; color: var(--muted); }
     .skill.have { border: 1px solid var(--match-high); color: var(--match-high); }
+    .resumes .skill { border-style: solid; overflow-wrap: anywhere; }
+    .resumes .skill.used { border-color: var(--accent); color: inherit; }
     .fine { margin: 10px 0 0; font-size: 12.5px; }
   `,
 })

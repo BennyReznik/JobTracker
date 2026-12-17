@@ -44,6 +44,8 @@ public class DatabaseSetupTests : IDisposable
             old.Jobs.Add(new Job { Company = "Contoso", Role = "Backend Engineer", Status = JobStatus.Skipped });
             (await old.Settings.SingleAsync()).LeaveFrom = "07:30";
             await old.SaveChangesAsync();
+            // Nor the columns they added.
+            await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Jobs\" DROP COLUMN \"Resume\"");
         }
 
         await using var db = Open();

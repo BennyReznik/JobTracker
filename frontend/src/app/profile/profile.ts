@@ -1,13 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Resume } from '../jobs/job.model';
 import { JobService } from '../jobs/job.service';
 
-/** "Your profile": about you and your resume, which your AI app reads to judge fit and draft cover letters. */
+/** The resume being edited: one of the saved ones, or 'new' for text being pasted. */
+type Editing = string | 'new' | null;
+
+/** "Your profile": about you and your resumes, which your AI app reads to judge fit and draft cover letters. */
 @Component({
   selector: 'app-profile',
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet],
   templateUrl: './profile.html',
   styleUrl: './profile.css',
 })
@@ -19,17 +23,19 @@ export class Profile implements OnInit {
   about = '';
   readonly aboutState = signal<'idle' | 'saved' | 'error'>('idle');
 
-  readonly resume = signal<Resume>({ hasResume: false });
+  readonly resumes = signal<Resume[]>([]);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
-  /** 'view' shows the saved text; 'edit' lets the user paste or change it. */
-  readonly mode = signal<'none' | 'view' | 'edit'>('none');
+  /** The resume whose text is shown. */
+  readonly viewing = signal<string | null>(null);
+  readonly editing = signal<Editing>(null);
+  draftName = '';
   draft = '';
 
   async ngOnInit(): Promise<void> {
     try {
       this.about = await this.api.getProfile();
-      this.resume.set(await this.api.getResume());
+      this.resumes.set(await this.api.getResumes());
     } catch {
       this.error.set("Couldn't load your profile.");
     }
@@ -45,43 +51,64 @@ export class Profile implements OnInit {
     }
   }
 
-  async upload(event: Event): Promise<void> {
+  /** Adds the file as another resume, or makes it the new file of `replace`. */
+  async upload(event: Event, replace?: Resume): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    await this.run(() => this.api.uploadResume(file));
-    if (this.resume().hasResume) this.mode.set('view');
+    await this.run(async () => this.keep(await this.api.uploadResume(file, replace?.id)));
   }
 
-  startPaste(): void {
-    this.draft = this.resume().text ?? '';
-    this.mode.set('edit');
+  paste(): void {
+    this.edit('new', '', '');
   }
 
-  async saveText(): Promise<void> {
-    await this.run(() => this.api.saveResumeText(this.draft, this.resume().fileName ?? 'Pasted text'));
-    if (!this.error()) this.mode.set('view');
+  startEdit(r: Resume): void {
+    this.edit(r.id, r.name, r.text);
   }
 
-  async remove(): Promise<void> {
-    if (!confirm('Remove your resume from Job Tracker? Your AI app will no longer see it.')) return;
+  async saveDraft(): Promise<void> {
+    const id = this.editing();
+    if (!id) return;
+    const name = this.draftName.trim();
+    await this.run(async () =>
+      this.keep(id === 'new' ? await this.api.addResume(name, this.draft) : await this.api.updateResume(id, name, this.draft)),
+    );
+  }
+
+  async remove(r: Resume): Promise<void> {
+    if (!confirm(`Remove the resume "${r.name}" from Job Tracker? Jobs you sent it to keep its name.`)) return;
     await this.run(async () => {
-      await this.api.deleteResume();
-      return { hasResume: false };
+      await this.api.deleteResume(r.id);
+      this.resumes.update((all) => all.filter((x) => x.id !== r.id));
     });
-    this.mode.set('none');
   }
 
-  toggleView(): void {
-    this.mode.set(this.mode() === 'view' ? 'none' : 'view');
+  toggleView(r: Resume): void {
+    this.viewing.set(this.viewing() === r.id ? null : r.id);
   }
 
-  private async run(action: () => Promise<Resume>): Promise<void> {
+  private edit(id: Editing, name: string, text: string): void {
+    this.error.set(null);
+    this.viewing.set(null);
+    this.draftName = name;
+    this.draft = text;
+    this.editing.set(id);
+  }
+
+  /** Puts a saved resume in the list and shows its text, to check what was read. */
+  private keep(saved: Resume): void {
+    this.resumes.update((all) => (all.some((r) => r.id === saved.id) ? all.map((r) => (r.id === saved.id ? saved : r)) : [...all, saved]));
+    this.editing.set(null);
+    this.viewing.set(saved.id);
+  }
+
+  private async run(action: () => Promise<void>): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
     try {
-      this.resume.set(await action());
+      await action();
     } catch (e) {
       const detail = e instanceof HttpErrorResponse ? e.error?.detail : null;
       this.error.set(detail ?? "That didn't work. Try again, or paste the text instead.");

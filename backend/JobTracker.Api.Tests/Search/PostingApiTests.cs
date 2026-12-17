@@ -24,7 +24,7 @@ public class PostingApiTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _http = _app.CreateClient();
-        await _http.PutAsJsonAsync("/api/resume", new { text = "Backend developer. C#, Docker, Redis." });
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Main", text = "Backend developer. C#, Docker, Redis." });
     }
 
     public async Task DisposeAsync() => await _app.DisposeAsync();
@@ -37,7 +37,9 @@ public class PostingApiTests : IAsyncLifetime
 
     private async Task<JsonObject> Posting(string id) => (await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}/posting"))!;
 
-    private async Task<int?> Percent(string id) => (int?)(await _http.GetFromJsonAsync<JsonObject>("/api/jobs/matches"))!["matches"]![id];
+    private async Task<JsonNode?> Card(string id) => (await _http.GetFromJsonAsync<JsonObject>("/api/jobs/matches"))!["matches"]![id];
+
+    private async Task<int?> Percent(string id) => (int?)(await Card(id))?["percent"];
 
     private Task Paste(string id, string text) => _http.PutAsJsonAsync($"/api/jobs/{id}/posting", new { text });
 
@@ -83,9 +85,24 @@ public class PostingApiTests : IAsyncLifetime
     {
         var id = await Add();
         await Paste(id, Full);
-        await _http.DeleteAsync("/api/resume");
+        await _http.DeleteAsync($"/api/resumes/{(await _http.GetFromJsonAsync<JsonArray>("/api/resumes"))![0]!["id"]}");
         Assert.Null(await Percent(id));
         Assert.Equal("noResume", (string?)(await Posting(id))["match"]!["why"]);
+    }
+
+    [Fact]
+    public async Task With_several_resumes_the_best_one_counts_or_the_one_sent()
+    {
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Platform", text = "Backend developer. C#, Docker, Kafka, Terraform." });
+        var id = await Add();
+        await Paste(id, Half);
+        Assert.Equal((100, "Platform"), ((int)(await Card(id))!["percent"]!, (string?)(await Card(id))!["resume"]));
+
+        await _http.PutAsJsonAsync($"/api/jobs/{id}", new { company = "Acme", role = "Backend Engineer", status = "applied", resume = "Main" });
+        Assert.Equal((50, "Main"), ((int)(await Card(id))!["percent"]!, (string?)(await Card(id))!["resume"]));
+        var match = (await Posting(id))["match"]!;
+        Assert.True((bool)match["sent"]!);
+        Assert.Equal(["Platform", "Main"], match["resumes"]!.AsArray().Select(r => (string?)r!["name"]));
     }
 
     [Fact]
@@ -203,8 +220,9 @@ public class PostingApiTests : IAsyncLifetime
             await db.SaveChangesAsync();
             found = job.Id;
         });
-        var tracked = await (await _http.PostAsJsonAsync($"/api/search/found/{found}/applied", new { })).Content.ReadFromJsonAsync<JsonObject>();
+        var tracked = await (await _http.PostAsJsonAsync($"/api/search/found/{found}/applied", new { resume = "main" })).Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal(100, await Percent((string)tracked!["id"]!));
+        Assert.Equal("Main", (string?)tracked["resume"]);
         await ReadLinks();
         Assert.Empty(_links.Read);
     }
@@ -214,12 +232,13 @@ public class PostingApiTests : IAsyncLifetime
     {
         await WithDb(async db =>
         {
-            await JobMcpTools.AddJob(db, "Acme", "Backend Engineer", posting: Half);
+            var resumes = _app.Services.GetRequiredService<JobTracker.Api.Profile.ResumeStore>();
+            await JobMcpTools.AddJob(db, resumes, "Acme", "Backend Engineer", posting: Half);
             var id = (await db.Jobs.SingleAsync()).Id.ToString();
             Assert.Equal(50, await Percent(id));
-            Assert.Contains("posting", await JobMcpTools.UpdateJob(db, id, posting: Full));
+            Assert.Contains("posting", await JobMcpTools.UpdateJob(db, resumes, id, posting: Full));
             Assert.Equal(100, await Percent(id));
-            Assert.Equal("Nothing changed.", await JobMcpTools.UpdateJob(db, id));
+            Assert.Equal("Nothing changed.", await JobMcpTools.UpdateJob(db, resumes, id));
         });
     }
 

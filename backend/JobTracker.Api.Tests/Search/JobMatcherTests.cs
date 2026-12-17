@@ -15,7 +15,7 @@ public sealed class JobMatcherTests : IDisposable
     {
         _resumes = new(_data.Path);
         _matcher = new(_resumes);
-        _resumes.Set("resume.txt", "Backend developer. C#, ASP.NET Core, SQL Server, Redis, Docker, Angular, Git.");
+        _resumes.Add("Backend", "resume.txt", "Backend developer. C#, ASP.NET Core, SQL Server, Redis, Docker, Angular, Git.");
     }
 
     public void Dispose() => _data.Dispose();
@@ -30,6 +30,46 @@ public sealed class JobMatcherTests : IDisposable
         Assert.Equal(100, match.Percent);
         Assert.Empty(match.Missing);
         Assert.Contains("C#", match.Have);
+    }
+
+    [Fact]
+    public void The_resume_that_fits_best_is_used_and_named()
+    {
+        const string posting = "You know Kafka.\nYou know Terraform.\nYou know C#.\nYou know Docker.";
+        Assert.Null(Match("Backend Developer", posting).Resume);
+        Assert.Empty(Match("Backend Developer", posting).Resumes);
+
+        _resumes.Add("Platform", "platform.txt", "Backend developer. C#, Docker, Kafka, Terraform.");
+        var match = Match("Backend Developer", posting);
+        Assert.Equal((100, "Platform", false), (match.Percent, match.Resume, match.Sent));
+        Assert.Equal([new("Platform", 100), new("Backend", 50)], match.Resumes);
+        Assert.Empty(match.Missing);
+    }
+
+    [Fact]
+    public void The_resume_that_was_sent_is_used_while_it_is_there()
+    {
+        const string posting = "You know Kafka.\nYou know Terraform.\nYou know C#.\nYou know Docker.";
+        var better = _resumes.Add("Platform", "platform.txt", "Backend developer. C#, Docker, Kafka, Terraform.");
+        JobMatch Sent(string name) => _matcher.Now().Match(Guid.NewGuid(), "Backend Developer", posting, name);
+
+        var match = Sent("backend");
+        Assert.Equal((50, "Backend", true), (match.Percent, match.Resume, match.Sent));
+        Assert.Equal(["Kafka", "Terraform"], match.Missing.Order());
+        Assert.Equal(["Platform", "Backend"], match.Resumes.Select(r => r.Name));
+
+        match = Sent("Removed since");
+        Assert.Equal((100, "Platform", false), (match.Percent, match.Resume, match.Sent));
+
+        _resumes.Remove(better.Id);
+        Assert.Equal(50, Sent("Platform").Percent);
+    }
+
+    [Fact]
+    public void Resumes_that_fit_equally_well_go_in_the_order_they_were_added()
+    {
+        _resumes.Add("Copy", "copy.txt", _resumes.Find("Backend")!.Text);
+        Assert.Equal("Backend", Match("Backend Developer", "C#\nDocker\nKafka").Resume);
     }
 
     [Fact]
@@ -78,7 +118,7 @@ public sealed class JobMatcherTests : IDisposable
     {
         Assert.Equal("fewSkills", Match("Office Manager", "Keep the office running.").Why);
         Assert.Equal("noDescription", Match("Backend Engineer", null).Why);
-        _resumes.Clear();
+        _resumes.Remove(_resumes.All()[0].Id);
         var match = Match("Backend Engineer", "C#, Docker, Redis");
         Assert.Equal((null, "noResume"), (match.Percent, match.Why));
     }
@@ -88,7 +128,7 @@ public sealed class JobMatcherTests : IDisposable
     {
         var job = new FoundJob { Role = "Backend Engineer", Description = "Python\nDocker\nKafka" };
         Assert.Equal(33, _matcher.Now().Match(job).Percent);
-        _resumes.Set("resume.txt", "Backend developer. Python, Docker, Kafka.");
+        _resumes.Update(_resumes.All()[0].Id, null, null, "Backend developer. Python, Docker, Kafka.");
         Assert.Equal(100, _matcher.Now().Match(job).Percent);
         job.Description = "Python\nDocker\nKafka\nRuby";
         Assert.Equal(75, _matcher.Now().Match(job).Percent);
