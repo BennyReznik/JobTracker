@@ -6,6 +6,10 @@ Everything stays on your computer.
 
 **Free and open source (MIT) · Windows, Mac and Linux · nothing to install · [Download](../../releases/latest)**
 
+A short video guide (all the jobs and the resume in it are made up):
+
+https://github.com/user-attachments/assets/406da76b-ee78-4543-85f4-3d5c36d3a8ed
+
 ## Download and run (no install needed)
 
 1. Download the file for your computer from the [Releases page](../../releases):
