@@ -24,7 +24,7 @@ public static class McpConnector
         How to work with it:
         - Start by calling get_profile for today's date and what the user wrote about themselves.
         - When the user gives a job link, read it with your own web tools. If you can't (LinkedIn and other pages that need a login), ask them to paste the job text.
-        - Before adding a job, call list_jobs to check whether it is already tracked, including jobs they skipped. If it is, say so and update it instead of adding a duplicate.
+        - Before adding a job, call list_jobs to check whether it is already tracked, including jobs they skipped. The same company can be written another way there (one word or two, "Ltd.", Hebrew or English), so an empty search doesn't prove it is new: look again as the result suggests. If it is tracked, say so and update it instead of adding a duplicate.
         - When the user shares a job, also judge the fit: call get_resume and compare it with the posting. Give a short verdict (good fit, stretch or poor fit), the main strengths and gaps, and anything from their profile that rules it out, such as location or office days. They can have several resumes, for different kinds of jobs: say which one fits this job best. Then offer three choices: apply with a resume only, have you draft a cover letter, or skip it.
         - Cover letters: short and plain, about 150-250 words, using only facts from the resume and profile. Never invent experience; if a claim isn't in the resume, ask the user first.
         - Add jobs with add_job, with the fit verdict, strengths and gaps in the notes. Pass the whole text of the posting as posting: Job Tracker keeps it, as postings disappear, and works out a match percentage from it. When they decide, set the status: applied (with the date, and the resume they sent) when they apply, or skipped with the reason in the notes. When they report news (an interview, a rejection or an offer), find the job with list_jobs and call update_job; use notesAppend for a dated line such as "Outcome: rejection received on 2026-12-01."
@@ -87,12 +87,13 @@ public class JobMcpTools
             : FindResume(resumes, name).Name;
 
     [McpServerTool(Name = "list_jobs", Title = "List tracked jobs", ReadOnly = true, Idempotent = true)]
-    [Description("List the jobs in the tracker (id, company, role, status, applied date, location), newest first. Optionally filter by text in company, role or location.")]
+    [Description("List the jobs in the tracker (id, company, role, status, applied date, location), newest first, at most 100 at a time; total and matching say how many there are. Optionally filter by text in company, role or location; spaces and punctuation don't matter.")]
     public static Task<string> ListJobs(
         AppDbContext db,
         [Description("Text to look for; omit to list all")] string? query = null,
+        [Description("How many matching jobs to pass over, to read on after the first 100")] int skip = 0,
         CancellationToken ct = default) =>
-        JobToolKit.ListJobsJson(db, query, ct);
+        JobToolKit.ListJobsJson(db, query, skip, ct);
 
     [McpServerTool(Name = "get_job", Title = "Get one job", ReadOnly = true, Idempotent = true)]
     [Description("Get every field of one tracked job, including its notes.")]

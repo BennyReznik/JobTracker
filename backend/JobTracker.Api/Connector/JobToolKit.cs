@@ -31,17 +31,28 @@ public static class JobToolKit
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static async Task<string> ListJobsJson(AppDbContext db, string? query, CancellationToken ct)
+    /// <summary>The most jobs list_jobs gives at a time.</summary>
+    public const int ListSize = 100;
+
+    /// <summary>
+    /// The tracked jobs, newest first. When there are more than fit, it says so: otherwise the AI takes a job that isn't
+    /// listed for one that isn't tracked, and adds it twice.
+    /// </summary>
+    public static async Task<string> ListJobsJson(AppDbContext db, string? query, int skip, CancellationToken ct)
     {
         var jobs = await db.Jobs.AsNoTracking().OrderByDescending(j => j.UpdatedUtc).ToListAsync(ct);
-        var q = string.IsNullOrWhiteSpace(query) ? null : query.Trim();
-        var hits = jobs
-            .Where(j => q is null
-                || j.Company.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || j.Role.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || (j.Location ?? "").Contains(q, StringComparison.OrdinalIgnoreCase))
-            .Take(100)
-            .Select(j => new
+        var q = Letters(query);
+        var hits = q == "" ? jobs : jobs.Where(j => new[] { j.Company, j.Role, j.Location }.Any(f => Letters(f).Contains(q))).ToList();
+        skip = Math.Max(0, skip);
+        var listed = hits.Skip(skip).Take(ListSize).ToList();
+        return JsonSerializer.Serialize(new
+        {
+            Total = jobs.Count,
+            Matching = hits.Count,
+            Note = skip + listed.Count < hits.Count ? $"There are more: call again with skip={skip + listed.Count}, or with a query."
+                : hits.Count == 0 && jobs.Count > 0 ? "Nothing matches this text. The job can still be tracked under another spelling, or a name in another language: try a shorter part of the name, the role or the city, or list all."
+                : null,
+            Jobs = listed.Select(j => new
             {
                 j.Id,
                 j.Company,
@@ -50,9 +61,13 @@ public static class JobToolKit
                 j.Applied,
                 j.Resume,
                 j.Location,
-            });
-        return JsonSerializer.Serialize(hits, Json);
+            }),
+        }, Json);
     }
+
+    /// <summary>Only the letters and digits, so "BestForYou" finds "Best For You" and "A &amp; B" finds "A and B".</summary>
+    private static string Letters(string? text) =>
+        string.Concat((text ?? "").Replace("&", " and ").Where(char.IsLetterOrDigit)).ToLowerInvariant();
 
     public static async Task<Job?> FindJob(AppDbContext db, string? id, CancellationToken ct, bool track = false)
     {

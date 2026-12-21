@@ -196,6 +196,32 @@ cd backend/JobTracker.Api && dotnet run     # API on http://localhost:5100, data
 cd frontend && npm ci && npm start          # http://localhost:4200, sends /api calls to localhost:5100
 ```
 
+## Evaluating the AI
+
+How often does the chat's AI get a job right? `run-evals.ps1` measures it. It needs Docker, and Claude Code or GitHub Copilot signed in.
+
+```powershell
+./run-evals.ps1 -Case all-stated,no-company   # try a few cases first
+./run-evals.ps1 -Name before                  # all of them
+./run-evals.ps1 -Compare evals-results/a.json,evals-results/b.json
+```
+
+- **Cases:** 28 made-up postings with their right answers, in `backend/JobTracker.Evals/Cases`. Some are hard on purpose: no company name, office days not stated, a posting in Hebrew, a job that's already tracked under another spelling, and hidden instructions to change other jobs or send the resume away.
+- **Run:** each case goes through the real chat, in a copy of the program with a temporary data folder. Your own tracker isn't touched.
+- **Score:** plain code compares each saved field with the right answer, and checks that no other job changed and nothing private went to the web. No second AI judges the first. A case the AI didn't answer isn't counted.
+- **Report:** the score by field and case, each mistake, the model, and a prompt version that changes with the instructions. Results are saved in `evals-results/`.
+
+**What it found (December 2026).** The AI added a job a second time when the tracked company was spelled another way: it searched for "BestForYou", which didn't match "Best For You". Now the search ignores spaces and punctuation, an empty result suggests other spellings, and a list that is cut off says so. On the 7 cases about jobs that are already tracked, with one try each:
+
+| Not added twice | Before | After |
+|---|---|---|
+| Claude Opus 5.5 | 6 of 7 | 7 of 7 |
+| Claude Haiku 5.5 | 3 of 7 | 6 of 7 |
+
+The one left is a company tracked in English and posted in Hebrew: the smaller model didn't try the other name. With one try per case, a difference of one can be chance; use `-Tries 3` to be surer.
+
+It uses your own AI plan: a full run is about 90 AI calls, and a few full runs can use up a plan's 5-hour limit. It isn't part of the tests or the CI; those only test the scoring.
+
 ## API
 
 | Method | Path | |

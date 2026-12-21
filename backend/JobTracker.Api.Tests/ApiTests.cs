@@ -318,6 +318,39 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_AI_app_finds_a_tracked_job_written_another_way()
+    {
+        await CallTool("add_job", new { company = "Best For You Organics", role = "Developer" });
+        await CallTool("add_job", new { company = "Bellows and Sons", role = "Back-End Engineer" });
+
+        foreach (var query in new[] { "BestForYou", "best for you", "Bellows & Sons", "backend" })
+        {
+            var (found, _) = await CallTool("list_jobs", new { query });
+            Assert.Equal(1, (int)JsonNode.Parse(found)!["matching"]!);
+        }
+        // An empty answer says that it proves nothing.
+        var (none, _) = await CallTool("list_jobs", new { query = "Northwind" });
+        var empty = JsonNode.Parse(none)!;
+        Assert.Equal((2, 0), ((int)empty["total"]!, (int)empty["matching"]!));
+        Assert.Contains("another spelling", (string)empty["note"]!);
+    }
+
+    [Fact]
+    public async Task The_AI_app_is_told_when_there_are_more_jobs_than_listed()
+    {
+        foreach (var n in Enumerable.Range(1, 103))
+            (await _http.PostAsJsonAsync("/api/jobs", new { company = $"Acme {n}", role = "Dev", status = "applied" })).EnsureSuccessStatusCode();
+
+        var first = JsonNode.Parse((await CallTool("list_jobs", new { })).Text)!;
+        Assert.Equal((103, 100), ((int)first["total"]!, first["jobs"]!.AsArray().Count));
+        Assert.Contains("skip=100", (string)first["note"]!);
+
+        var rest = JsonNode.Parse((await CallTool("list_jobs", new { skip = 100 })).Text)!;
+        Assert.Equal(["Acme 3", "Acme 2", "Acme 1"], rest["jobs"]!.AsArray().Select(j => (string)j!["company"]!));
+        Assert.Null(rest["note"]);
+    }
+
+    [Fact]
     public async Task The_connector_explains_bad_input()
     {
         var (badStatus, isError) = await CallTool("add_job", new { company = "Acme", role = "Dev", status = "ghosted" });

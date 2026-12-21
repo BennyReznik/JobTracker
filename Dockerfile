@@ -3,6 +3,7 @@
 #   docker compose up --build -d                 -> run it (see docker-compose.yml)
 #   ./build-release.ps1                          -> download builds (uses the "release" target)
 #   docker build --target test .                 -> run all the tests
+#   ./run-evals.ps1                              -> measure the chat's AI (uses the "evals" target)
 
 # ---- Angular app -------------------------------------------------------------
 FROM node:24-alpine AS web
@@ -43,6 +44,17 @@ RUN dotnet publish -c Release -r ${RID} --self-contained true \
 
 FROM scratch AS release
 COPY --from=publish-release /out/ /
+
+# ---- The AI evaluation, with the program it tests (run-evals.ps1 builds and runs it) ----
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS publish-evals
+ARG RID=win-x64
+WORKDIR /src
+COPY backend/JobTracker.Evals/ ./
+RUN dotnet publish -c Release -r ${RID} --self-contained true -p:DebugType=none -o /out/evals
+
+FROM scratch AS evals
+COPY --from=publish-release /out/ /
+COPY --from=publish-evals /out/ /
 
 # ---- Tests: docker build --target test . -----------------------------------------
 # Runs the web page tests (Vitest), then the API tests (xUnit). The build fails if any test fails.
