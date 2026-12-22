@@ -1,6 +1,10 @@
 <div class="backdrop" (click)="close.emit()">
   <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm">
-    <h2>{{ editing() ? 'Edit job' : 'Add job' }}</h2>
+    <header>
+      <h2>{{ editing() ? 'Edit job' : 'Add job' }}</h2>
+      <span class="spacer"></span>
+      <button type="button" class="small" (click)="close.emit()" title="Close" aria-label="Close">✕</button>
+    </header>
 
     @if (!editing()) {
       <div class="ai-tip">

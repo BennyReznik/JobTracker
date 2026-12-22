@@ -5,7 +5,13 @@
 .dialog {
   background: var(--surface); border-radius: 14px; padding: 20px; width: 100%; max-width: 640px;
 }
-.dialog h2 { margin-top: 0; }
+/* Stays at the top while the long form scrolls, so the close button is always there. */
+.dialog header {
+  position: sticky; top: -30px; /* past the 30px around the window */ z-index: 1; display: flex; align-items: center;
+  margin: -20px -20px 4px; padding: 14px 20px 10px; background: var(--surface); border-radius: 14px 14px 0 0;
+}
+.dialog h2 { margin: 0; }
+button.small { padding: 5px 10px; font-size: 13px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .grid .wide { grid-column: 1 / -1; }

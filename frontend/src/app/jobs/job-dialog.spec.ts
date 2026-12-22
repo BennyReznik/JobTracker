@@ -25,6 +25,21 @@ describe('JobDialog', () => {
     return dialog;
   }
 
+  it('closes with the button at the top right, without saving', () => {
+    api = new FakeJobService();
+    TestBed.configureTestingModule({ imports: [JobDialog], providers: [{ provide: JobService, useValue: api }] });
+    const fixture = TestBed.createComponent(JobDialog);
+    fixture.componentRef.setInput('job', job({ company: 'Acme' }));
+    let closed = 0;
+    fixture.componentInstance.close.subscribe(() => closed++);
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('header button')!.click();
+
+    expect(closed).toBe(1);
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
   describe('saving', () => {
     it('trims text and sends empty fields as null', async () => {
       const dialog = open();
