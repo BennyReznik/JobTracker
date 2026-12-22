@@ -1,4 +1,4 @@
-import { arrival, dueState, duration, filterJobs, sortJobs } from './job-display';
+import { arrival, daysWithoutResponse, dueState, duration, filterJobs, sortJobs } from './job-display';
 import { job } from './testing';
 
 describe('job display', () => {
@@ -61,6 +61,39 @@ describe('job display', () => {
       expect(duration(20, 20)).toBe('20 min');
       expect(duration(null, 25)).toBe('25 min');
       expect(duration(null, null)).toBeNull();
+    });
+  });
+
+  describe('the reminder about jobs without a response', () => {
+    const today = new Date('2026-12-22T15:00:00');
+    const days = (over: Parameters<typeof job>[0], after = 14) => daysWithoutResponse(job({ applied: '2026-12-01', ...over }), after, today);
+
+    it('comes once the chosen number of days has passed', () => {
+      expect(days({})).toBe(21);
+      expect(days({ applied: '2026-12-08' })).toBe(14);
+      expect(days({ applied: '2026-12-09' })).toBeNull();
+      expect(days({ applied: '2026-12-09' }, 7)).toBe(13);
+      expect(days({}, 0)).toBeNull();
+    });
+
+    it('is only for jobs still waiting for an answer', () => {
+      expect(days({ status: 'interviewing' })).toBeNull();
+      expect(days({ status: 'rejected' })).toBeNull();
+      expect(days({ status: 'wishlist' })).toBeNull();
+      expect(days({ applied: null })).toBeNull();
+    });
+
+    it('waits while a next step is planned, and comes once its date has passed', () => {
+      expect(days({ nextDate: '2026-12-22' })).toBeNull();
+      expect(days({ nextDate: '2027-01-05' })).toBeNull();
+      expect(days({ nextDate: '2026-12-21' })).toBe(21);
+    });
+
+    it('starts again from "Remind me later", but still tells how long ago you applied', () => {
+      expect(days({ remindFrom: '2026-12-10' })).toBeNull();
+      expect(days({ remindFrom: '2026-12-08' })).toBe(21);
+      // Applied again since then: that date counts.
+      expect(days({ applied: '2026-12-20', remindFrom: '2026-12-01' })).toBeNull();
     });
   });
 

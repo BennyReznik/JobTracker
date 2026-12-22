@@ -97,6 +97,11 @@ compared with all of them and shows the best percentage with that resume's name;
 When you apply, pick the one you sent under **Resume sent** (your AI can do it too): the job then keeps showing the match
 with that one. It stays on the job when you rename the resume or remove it later.
 
+**No response yet?** The tracker reminds you of jobs that are still on Applied two weeks after you applied: at the top of
+the page, under the **No response** tile, and on the job itself. Choose another time, or **Never**, next to the search box.
+**Remind me later** starts the count again from today. A job whose next step is today or later isn't included, and changing its status ends the
+reminder. Reminders show only inside Job Tracker.
+
 Only the companies' public job lists and the postings your tracked jobs link to are read; nothing about you is sent.
 No AI runs in the background: the AI is used only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's
 careers page", "which of the found jobs fit me?").
@@ -233,7 +238,8 @@ It uses your own AI plan: a full run is about 90 AI calls, and a few full runs c
 | GET/POST | /api/resumes | your resumes / add one as text (`{ "name": "Backend", "text": "…" }`) |
 | POST | /api/resumes/upload | add one from a file; `?replace={id}` gives a resume a new file |
 | PUT/DELETE | /api/resumes/{id} | change the name or text / remove |
-| GET/PUT | /api/settings | leaving-time window (HH:mm) |
+| GET/PUT | /api/settings | leaving-time window (HH:mm), and after how many days without a response to remind (`remindAfterDays`, 0 for never) |
+| POST | /api/jobs/remind-later | count those days from today for these jobs (`{ "ids": ["…"] }`) |
 | GET/PUT | /api/profile | "About you" text for AI apps |
 | GET/POST | /api/search/companies | watched companies / watch one (`{ "input": "<careers page or job link>" }`) |
 | DELETE | /api/search/companies/{id} | stop watching a company |

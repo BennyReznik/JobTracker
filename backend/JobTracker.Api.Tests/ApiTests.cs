@@ -156,6 +156,40 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task When_to_remind_about_jobs_without_a_response_is_a_setting()
+    {
+        async Task<int> Days() => (int)(await _http.GetFromJsonAsync<JsonObject>("/api/settings"))!["remindAfterDays"]!;
+        Task<HttpResponseMessage> Save(object settings) => _http.PutAsJsonAsync("/api/settings", settings);
+
+        Assert.Equal(14, await Days());
+        (await Save(new { leaveFrom = "08:00", leaveTo = "09:00", remindAfterDays = 0 })).EnsureSuccessStatusCode();
+        Assert.Equal(0, await Days());
+        (await Save(new { leaveFrom = "08:00", leaveTo = "09:00", remindAfterDays = 21 })).EnsureSuccessStatusCode();
+        (await Save(new { leaveFrom = "07:00", leaveTo = "09:00" })).EnsureSuccessStatusCode();
+        Assert.Equal(21, await Days());   // left out: kept
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(new { leaveFrom = "08:00", leaveTo = "09:00", remindAfterDays = -1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Remind_me_later_is_kept_when_the_job_is_edited()
+    {
+        async Task<JsonObject> Add() => (await (await _http.PostAsJsonAsync("/api/jobs", NewJob())).Content.ReadFromJsonAsync<JsonObject>())!;
+        var (job, other) = (await Add(), await Add());
+        var id = (string)job["id"]!;
+
+        (await _http.PostAsJsonAsync("/api/jobs/remind-later", new { ids = new[] { id } })).EnsureSuccessStatusCode();
+
+        var later = (await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!;
+        Assert.NotNull(later["remindFrom"]);
+        Assert.Equal((string?)job["updatedUtc"]!.ToString().TrimEnd('Z'), later["updatedUtc"]!.ToString().TrimEnd('Z'));
+        Assert.Null((await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{other["id"]}"))!["remindFrom"]);
+
+        await _http.PutAsJsonAsync($"/api/jobs/{id}", NewJob());
+        await CallTool("update_job", new { id, notesAppend = "Still waiting." });
+        Assert.Equal((string?)later["remindFrom"], (string?)(await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!["remindFrom"]);
+    }
+
+    [Fact]
     public async Task Profile_round_trip()
     {
         await _http.PutAsJsonAsync("/api/profile", new { profile = "  I live in Springfield.  " });

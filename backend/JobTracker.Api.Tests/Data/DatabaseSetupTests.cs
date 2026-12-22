@@ -46,6 +46,8 @@ public class DatabaseSetupTests : IDisposable
             await old.SaveChangesAsync();
             // Nor the columns they added.
             await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Jobs\" DROP COLUMN \"Resume\"");
+            await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Jobs\" DROP COLUMN \"RemindFrom\"");
+            await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Settings\" DROP COLUMN \"RemindAfterDays\"");
         }
 
         await using var db = Open();
@@ -56,7 +58,8 @@ public class DatabaseSetupTests : IDisposable
         var job = await db.Jobs.SingleAsync();
         Assert.Equal("Contoso", job.Company);
         Assert.Equal(JobStatus.Skipped, job.Status);
-        Assert.Equal("07:30", (await db.Settings.SingleAsync()).LeaveFrom);
+        var settings = await db.Settings.SingleAsync();
+        Assert.Equal(("07:30", 14), (settings.LeaveFrom, settings.RemindAfterDays));
     }
 
     [Fact]

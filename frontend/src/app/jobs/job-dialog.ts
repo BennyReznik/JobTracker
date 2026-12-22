@@ -60,7 +60,7 @@ export class JobDialog implements OnInit {
     this.error.set(null);
     if (job) {
       void this.loadPosting(job.id);
-      const { id: _id, updatedUtc: _u, ...input } = job;
+      const { id: _id, updatedUtc: _u, remindFrom: _r, ...input } = job;
       this.form = { ...input };
     } else {
       this.form = emptyJob();

@@ -56,6 +56,50 @@ describe('App', () => {
     });
   });
 
+  describe('the reminder about jobs without a response', () => {
+    const jobs = [
+      job({ company: 'Northwind', applied: '2020-01-01' }),
+      job({ company: 'Contoso', applied: '2020-01-01', status: 'rejected' }),
+      job({ company: 'Fabrikam', applied: '2020-02-01' }),
+    ];
+    const names = (app: App) => app.visible().map((j) => j.company);
+
+    it('counts the jobs and shows them on request', async () => {
+      const app = await start(jobs);
+      expect(app.noResponseCount()).toBe(2);
+      app.showNoResponse();
+      expect(app.page()).toBe('tracker');
+      expect(names(app)).toEqual(['Northwind', 'Fabrikam']);
+    });
+
+    it('is put off for one job or for all', async () => {
+      const app = await start(jobs);
+      api.remindLater.mockResolvedValue(new Date().toLocaleDateString('sv'));   // yyyy-mm-dd
+      await app.remindLater(['Northwind']);
+      expect(Object.keys(app.noResponse())).toEqual(['Fabrikam']);
+      await app.remindLater();
+      expect(api.remindLater).toHaveBeenLastCalledWith(['Fabrikam']);
+      expect(app.noResponseCount()).toBe(0);
+    });
+
+    it('is saved when changed, and turning it off goes back to all jobs', async () => {
+      const app = await start(jobs);
+      app.showNoResponse();
+      await app.setRemindAfter(0);
+      expect(api.saveSettings).toHaveBeenCalledWith({ leaveFrom: '08:00', leaveTo: '09:00', remindAfterDays: 0 });
+      expect(app.noResponseCount()).toBe(0);
+      expect(names(app)).toHaveLength(3);
+    });
+
+    it('keeps the old setting when saving fails', async () => {
+      const app = await start(jobs);
+      api.saveSettings.mockRejectedValueOnce(new Error('offline'));
+      await app.setRemindAfter(30);
+      expect(app.remindAfter()).toBe(14);
+      expect(app.error()).toContain('Could not save');
+    });
+  });
+
   describe('the match with the resume', () => {
     it('is shown on the cards of the jobs that have one', async () => {
       api = new FakeJobService();

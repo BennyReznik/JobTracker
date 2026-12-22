@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace JobTracker.Api.Jobs;
 
 /// <summary>
-/// The page's job list (/api/jobs) and the "leaving between" setting (/api/settings).
+/// The page's job list (/api/jobs) and the page's settings (/api/settings).
 /// The job classes stay in Models/: the database migrations refer to them by that namespace.
 /// </summary>
 public static class JobEndpoints
@@ -57,7 +57,17 @@ public static class JobEndpoints
             return Results.NoContent();
         });
 
-        // ---- Settings (the "leaving between" window) ----
+        // "Remind me later": count the days without a response from today for these jobs. It isn't a change to the
+        // job itself, so it stays where it is in the list and an open Edit window can still be saved.
+        api.MapPost("/jobs/remind-later", async (RemindLaterInput input, AppDbContext db) =>
+        {
+            var ids = input.Ids ?? [];
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            await db.Jobs.Where(j => ids.Contains(j.Id)).ExecuteUpdateAsync(s => s.SetProperty(j => j.RemindFrom, today));
+            return Results.Ok(new { remindFrom = today });
+        });
+
+        // ---- Settings (the "leaving between" window, and when to remind about jobs without a response) ----
 
         api.MapGet("/settings", async (AppDbContext db) =>
             await db.Settings.AsNoTracking().FirstAsync());
@@ -70,13 +80,22 @@ public static class JobEndpoints
                     ["leave"] = ["Times must look like HH:mm."]
                 });
 
+            if (input.RemindAfterDays is < 0 or > MaxRemindDays)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["remindAfterDays"] = [$"Days must be between 0 (never) and {MaxRemindDays}."]
+                });
+
             var settings = await db.Settings.FirstAsync();
             settings.LeaveFrom = input.LeaveFrom;
             settings.LeaveTo = input.LeaveTo;
+            settings.RemindAfterDays = input.RemindAfterDays ?? settings.RemindAfterDays;
             await db.SaveChangesAsync();
             return Results.Ok(settings);
         });
     }
+
+    private const int MaxRemindDays = 365;
 
     private static bool IsTime(string? s) => TimeOnly.TryParseExact(s, "HH:mm", out _);
 }

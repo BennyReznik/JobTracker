@@ -28,8 +28,21 @@ export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', '
 
 export const isActive = (s: JobStatus): boolean => !CLOSED_STATUSES.includes(s);
 
-/** Status tiles: everything, only active applications, or one status. */
-export type JobFilter = 'all' | 'active' | JobStatus;
+/** Status tiles: everything, only active applications, the ones to remind about, or one status. */
+export type JobFilter = 'all' | 'active' | 'noResponse' | JobStatus;
+
+/** The choices for when to remind about jobs without a response, in days; 0 is never. */
+export const REMIND_CHOICES: { days: number; label: string }[] = [
+  { days: 0, label: 'Never' },
+  { days: 5, label: '5 days' },
+  { days: 7, label: '1 week' },
+  { days: 10, label: '10 days' },
+  { days: 14, label: '2 weeks' },
+  { days: 21, label: '3 weeks' },
+  { days: 30, label: '30 days' },
+  { days: 45, label: '45 days' },
+  { days: 60, label: '60 days' },
+];
 
 /** List order. Jobs without an apply date always go last when sorting by date. */
 export type JobSort = 'updated' | 'applied-desc' | 'applied-asc' | 'status';
@@ -71,11 +84,15 @@ export interface JobInput {
 export interface Job extends JobInput {
   id: string;
   updatedUtc: string;
+  /** "Remind me later" was clicked on this day (yyyy-mm-dd). */
+  remindFrom?: string | null;
 }
 
 export interface Settings {
   leaveFrom: string; // HH:mm
   leaveTo: string; // HH:mm
+  /** Remind about jobs applied to this many days ago without a response; 0 for never. */
+  remindAfterDays: number;
 }
 
 export function emptyJob(): JobInput {

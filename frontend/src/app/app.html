@@ -82,6 +82,19 @@
     <app-update-bar [update]="u" (later)="updateLater()" (openSettings)="settingsOpen.set(true)" (updating)="updating.set($event)" />
   }
 
+  @if (noResponseCount(); as count) {
+    <div class="update remind" role="status">
+      <span>
+        🔔 {{ count }} {{ count === 1 ? 'application has' : 'applications have' }} had no response for {{ remindAfter() }} days or more.
+      </span>
+      @if (page() === 'tracker' && filter() === 'noResponse') {
+        <button (click)="remindLater()" [title]="'Remind me about these again in ' + remindAfter() + ' days'">Remind me later about all</button>
+      } @else {
+        <button (click)="showNoResponse()">Show {{ count === 1 ? 'it' : 'them' }}</button>
+      }
+    </div>
+  }
+
   @if (page() === 'board') {
     <app-board
       (jobsChanged)="refresh()"
@@ -113,6 +126,17 @@
         <strong>{{ counts()[s.value] }}</strong><span>{{ s.label }}</span>
       </button>
     }
+    @if (remindAfter()) {
+      <button
+        class="stat"
+        [class.active]="filter() === 'noResponse'"
+        style="--c: var(--s-int)"
+        [title]="'Applied, with no response for ' + remindAfter() + ' days or more'"
+        (click)="setFilter('noResponse')"
+      >
+        <strong>{{ noResponseCount() }}</strong><span>No response</span>
+      </button>
+    }
   </section>
 
   <section class="toolbar">
@@ -136,6 +160,14 @@
       <span>–</span>
       <input type="time" [ngModel]="leaveTo()" (ngModelChange)="leaveTo.set($event)" (change)="saveLeaveWindow()" />
     </div>
+    <label class="sort" title="Reminds you of jobs that are still on Applied this long after you applied">
+      <span>Remind me if no response after</span>
+      <select [ngModel]="remindAfter()" (ngModelChange)="setRemindAfter($event)">
+        @for (c of remindChoices(); track c.days) {
+          <option [ngValue]="c.days">{{ c.label }}</option>
+        }
+      </select>
+    </label>
   </section>
 
   @if (reading()) {
@@ -186,6 +218,13 @@
           @if (j.applied) { Applied {{ j.applied }} } @else { Date applied not set }
           @if (j.resume) { <span class="sent">· sent {{ j.resume }}</span> }
         </div>
+
+        @if (noResponse()[j.id]; as days) {
+          <div class="next soon no-response">
+            🔔 No response for {{ days }} days
+            <button class="small" (click)="$event.stopPropagation(); remindLater([j.id])" [title]="'Remind me again in ' + remindAfter() + ' days'">Remind me later</button>
+          </div>
+        }
 
         @if (j.nextStep || j.nextDate) {
           <div class="next" [class.overdue]="dueState(j) === 'overdue'" [class.soon]="dueState(j) === 'soon'">

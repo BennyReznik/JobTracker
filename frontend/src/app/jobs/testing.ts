@@ -1,4 +1,4 @@
-import { AppInfo, Job, JobInput, Resume, Update } from './job.model';
+import { AppInfo, Job, JobInput, Resume, Settings, Update } from './job.model';
 import { JobMatches, JobPosting } from './match';
 
 /** Test helpers shared by the specs. Not part of the app (nothing outside the specs imports this file). */
@@ -51,8 +51,10 @@ export class FakeJobService {
   savePosting = vi.fn(async (_id: string, text: string) => ({ ...this.posting, text }));
   resumes: Resume[] = [];
   getResumes = vi.fn(async () => this.resumes);
-  getSettings = vi.fn(async () => ({ leaveFrom: '08:00', leaveTo: '09:00' }));
-  saveSettings = vi.fn(async () => undefined);
+  getSettings = vi.fn(async () => ({ leaveFrom: '08:00', leaveTo: '09:00', remindAfterDays: this.remindAfterDays }));
+  remindAfterDays = 14;
+  remindLater = vi.fn(async (_ids: string[]) => '2026-12-22');
+  saveSettings = vi.fn(async (_settings: Settings) => undefined);
   getAiStatus = vi.fn(async () => ({ connected: this.connected }));
   newRelease: Update | null = null;
   getUpdate = vi.fn(async () => this.newRelease);

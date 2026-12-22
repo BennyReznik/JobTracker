@@ -30,6 +30,9 @@ namespace JobTracker.Api.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("RemindAfterDays")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
                     b.ToTable("Settings");
@@ -39,7 +42,8 @@ namespace JobTracker.Api.Data.Migrations
                         {
                             Id = 1,
                             LeaveFrom = "08:00",
-                            LeaveTo = "09:00"
+                            LeaveTo = "09:00",
+                            RemindAfterDays = 14
                         });
                 });
 
@@ -143,6 +147,9 @@ namespace JobTracker.Api.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Notes")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly?>("RemindFrom")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Resume")

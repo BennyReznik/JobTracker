@@ -43,6 +43,11 @@ export class JobService {
     return firstValueFrom(this.http.put<JobPosting>(`/api/jobs/${id}/posting`, { text }));
   }
 
+  /** Counts the days without a response from today for these jobs; gives today's date. */
+  remindLater(ids: string[]): Promise<string> {
+    return firstValueFrom(this.http.post<{ remindFrom: string }>('/api/jobs/remind-later', { ids })).then((r) => r.remindFrom);
+  }
+
   getSettings(): Promise<Settings> {
     return firstValueFrom(this.http.get<Settings>('/api/settings'));
   }

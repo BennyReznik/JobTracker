@@ -3,8 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
 import { JobDialog } from './jobs/job-dialog';
-import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
-import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
+import { arrival, daysWithoutResponse, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
+import { Job, JobFilter, JobSort, JobStatus, REMIND_CHOICES, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { CardMatch, matchLevel } from './jobs/match';
 import { Profile } from './profile/profile';
@@ -37,7 +37,7 @@ function loadSort(): JobSort {
 
 function loadFilter(): JobFilter {
   const saved = localStorage.getItem(FILTER_KEY);
-  const valid = ['all', 'active', ...STATUSES.map((s) => s.value)];
+  const valid = ['all', 'active', 'noResponse', ...STATUSES.map((s) => s.value)];
   return saved && valid.includes(saved) ? (saved as JobFilter) : 'all';
 }
 
@@ -114,7 +114,59 @@ export class App implements OnInit {
     return result;
   });
 
-  readonly visible = computed(() => sortJobs(filterJobs(this.jobs(), this.filter(), this.search()), this.sort()));
+  readonly visible = computed(() =>
+    sortJobs(filterJobs(this.jobs(), this.filter(), this.search(), this.noResponse()), this.sort()),
+  );
+
+  // ---- the reminder about jobs without a response ----
+
+  /** Remind after this many days without a response; 0 for never. */
+  readonly remindAfter = signal(0);
+  /** The list of choices, with the saved one when it isn't among them (it can be set through the API). */
+  readonly remindChoices = computed(() => {
+    const days = this.remindAfter();
+    return REMIND_CHOICES.some((c) => c.days === days) ? REMIND_CHOICES : [...REMIND_CHOICES, { days, label: `${days} days` }];
+  });
+  /** Moves on while the page stays open for days. */
+  private readonly today = signal(new Date());
+  /** The jobs to remind about: how many days ago the user applied, by job id. */
+  readonly noResponse = computed(() => {
+    const result: Record<string, number> = {};
+    for (const j of this.jobs()) {
+      const days = daysWithoutResponse(j, this.remindAfter(), this.today());
+      if (days !== null) result[j.id] = days;
+    }
+    return result;
+  });
+  readonly noResponseCount = computed(() => Object.keys(this.noResponse()).length);
+
+  /** "Show them": the tracker with only those jobs. */
+  showNoResponse(): void {
+    this.search.set('');
+    this.setFilter('noResponse');
+    this.show('tracker');
+  }
+
+  async setRemindAfter(days: number): Promise<void> {
+    const before = this.remindAfter();
+    this.remindAfter.set(days);
+    if (await this.saveSettings('Could not save when to remind you.')) {
+      if (days === 0 && this.filter() === 'noResponse') this.setFilter('all');   // its tile is gone
+    } else {
+      this.remindAfter.set(before);
+    }
+  }
+
+  /** "Remind me later": starts counting the days again from today, for one job or all that are due. */
+  async remindLater(ids = Object.keys(this.noResponse())): Promise<void> {
+    try {
+      const remindFrom = await this.api.remindLater(ids);
+      this.jobs.update((list) => list.map((j) => (ids.includes(j.id) ? { ...j, remindFrom } : j)));
+      this.error.set(null);
+    } catch {
+      this.error.set('Could not put off the reminder. Try again.');
+    }
+  }
 
   setSort(s: JobSort): void {
     this.sort.set(s);
@@ -142,11 +194,14 @@ export class App implements OnInit {
       this.jobs.set(jobs);
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
+      this.remindAfter.set(settings.remindAfterDays);
+      if (!settings.remindAfterDays && this.filter() === 'noResponse') this.setFilter('all');
       void this.loadMatches();
       await this.checkAiStatus();
       void this.checkForUpdate();
       void this.checkFound();
       const timer = setInterval(() => {
+        this.today.set(new Date());
         void this.checkForUpdate();
         void this.checkFound();
       }, UPDATE_CHECK_MS);
@@ -204,11 +259,17 @@ export class App implements OnInit {
   // ---- settings ----
 
   async saveLeaveWindow(): Promise<void> {
+    await this.saveSettings('Could not save the leaving-time window (use HH:mm).');
+  }
+
+  private async saveSettings(failed: string): Promise<boolean> {
     try {
-      await this.api.saveSettings({ leaveFrom: this.leaveFrom(), leaveTo: this.leaveTo() });
+      await this.api.saveSettings({ leaveFrom: this.leaveFrom(), leaveTo: this.leaveTo(), remindAfterDays: this.remindAfter() });
       this.error.set(null);
+      return true;
     } catch {
-      this.error.set('Could not save the leaving-time window (use HH:mm).');
+      this.error.set(failed);
+      return false;
     }
   }
 
@@ -353,6 +414,7 @@ export class App implements OnInit {
 
   /** Your AI app may have added or changed jobs while the page was open. */
   async refresh(): Promise<void> {
+    this.today.set(new Date());
     try {
       this.jobs.set(await this.api.list());
       this.error.set(null);
