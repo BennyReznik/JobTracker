@@ -59,12 +59,27 @@ public static class JobEndpoints
 
         // "Remind me later": count the days without a response from today for these jobs. It isn't a change to the
         // job itself, so it stays where it is in the list and an open Edit window can still be saved.
-        api.MapPost("/jobs/remind-later", async (RemindLaterInput input, AppDbContext db) =>
+        api.MapPost("/jobs/remind-later", async (JobIdsInput input, AppDbContext db) =>
         {
             var ids = input.Ids ?? [];
             var today = DateOnly.FromDateTime(DateTime.Now);
             await db.Jobs.Where(j => ids.Contains(j.Id)).ExecuteUpdateAsync(s => s.SetProperty(j => j.RemindFrom, today));
             return Results.Ok(new { remindFrom = today });
+        });
+
+        // Closes these jobs as "No response", after the page asked about them. Only the ones still on Applied: the
+        // page may be out of date, and an answer that came in the meantime counts. Returns the jobs as they are now.
+        api.MapPost("/jobs/no-response", async (JobIdsInput input, AppDbContext db) =>
+        {
+            var ids = input.Ids ?? [];
+            var jobs = await db.Jobs.Where(j => ids.Contains(j.Id)).ToListAsync();
+            foreach (var job in jobs.Where(j => j.Status == JobStatus.Applied))
+            {
+                job.Status = JobStatus.NoResponse;
+                job.UpdatedUtc = DateTime.UtcNow;
+            }
+            await db.SaveChangesAsync();
+            return Results.Ok(jobs);
         });
 
         // ---- Settings (the "leaving between" window, and when to remind about jobs without a response) ----

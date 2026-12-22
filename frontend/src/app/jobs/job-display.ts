@@ -21,12 +21,12 @@ function daysSince(date: string, today: Date): number {
   return Math.round((start.getTime() - new Date(date + 'T00:00:00').getTime()) / 86400000);
 }
 
-/** The jobs that match the status tile and the search text (company, role, location, notes; case ignored). `noResponse`: the jobs to remind about, by id. */
-export function filterJobs(jobs: Job[], filter: JobFilter, search: string, noResponse: Record<string, number> = {}): Job[] {
+/** The jobs that match the status tile and the search text (company, role, location, notes; case ignored). `followUp`: the jobs to remind about, by id. */
+export function filterJobs(jobs: Job[], filter: JobFilter, search: string, followUp: Record<string, number> = {}): Job[] {
   const q = search.trim().toLowerCase();
   return jobs.filter((j) => {
-    if (filter === 'noResponse') {
-      if (!(j.id in noResponse)) return false;
+    if (filter === 'followUp') {
+      if (!(j.id in followUp)) return false;
     } else if (filter === 'active' ? !isActive(j.status) : filter !== 'all' && j.status !== filter) return false;
     if (!q) return true;
     return [j.company, j.role, j.location, j.notes].filter(Boolean).some((v) => v!.toLowerCase().includes(q));

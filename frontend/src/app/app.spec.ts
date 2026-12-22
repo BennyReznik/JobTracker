@@ -66,8 +66,8 @@ describe('App', () => {
 
     it('counts the jobs and shows them on request', async () => {
       const app = await start(jobs);
-      expect(app.noResponseCount()).toBe(2);
-      app.showNoResponse();
+      expect(app.followUpCount()).toBe(2);
+      app.showFollowUp();
       expect(app.page()).toBe('tracker');
       expect(names(app)).toEqual(['Northwind', 'Fabrikam']);
     });
@@ -76,18 +76,18 @@ describe('App', () => {
       const app = await start(jobs);
       api.remindLater.mockResolvedValue(new Date().toLocaleDateString('sv'));   // yyyy-mm-dd
       await app.remindLater(['Northwind']);
-      expect(Object.keys(app.noResponse())).toEqual(['Fabrikam']);
+      expect(Object.keys(app.followUp())).toEqual(['Fabrikam']);
       await app.remindLater();
       expect(api.remindLater).toHaveBeenLastCalledWith(['Fabrikam']);
-      expect(app.noResponseCount()).toBe(0);
+      expect(app.followUpCount()).toBe(0);
     });
 
     it('is saved when changed, and turning it off goes back to all jobs', async () => {
       const app = await start(jobs);
-      app.showNoResponse();
+      app.showFollowUp();
       await app.setRemindAfter(0);
       expect(api.saveSettings).toHaveBeenCalledWith({ leaveFrom: '08:00', leaveTo: '09:00', remindAfterDays: 0 });
-      expect(app.noResponseCount()).toBe(0);
+      expect(app.followUpCount()).toBe(0);
       expect(names(app)).toHaveLength(3);
     });
 
@@ -97,6 +97,64 @@ describe('App', () => {
       await app.setRemindAfter(30);
       expect(app.remindAfter()).toBe(14);
       expect(app.error()).toContain('Could not save');
+    });
+  });
+
+  describe('the question about jobs applied to long ago', () => {
+    const daysAgo = (days: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      return date.toLocaleDateString('sv');   // yyyy-mm-dd
+    };
+    const jobs = () => [
+      job({ company: 'Northwind', applied: daysAgo(40) }),
+      job({ company: 'Contoso', applied: daysAgo(20) }),
+      job({ company: 'Fabrikam', applied: daysAgo(30) }),
+      job({ company: 'Litware', applied: daysAgo(40), status: 'interviewing' }),
+    ];
+    const status = (app: App, id: string) => app.jobs().find((j) => j.id === id)?.status;
+
+    it('names them, and closes only those as No response', async () => {
+      const app = await start(jobs());
+      expect(app.followUpCount()).toBe(3);
+      expect(app.longAgoNames()).toBe('Northwind (Engineer), Fabrikam (Engineer)');
+      await app.closeNoResponse();
+      expect(api.closeNoResponse).toHaveBeenCalledWith(['Northwind', 'Fabrikam']);
+      expect(status(app, 'Northwind')).toBe('noResponse');
+      expect(status(app, 'Contoso')).toBe('applied');
+      expect(app.longAgo()).toEqual([]);
+      expect(app.counts()['noResponse']).toBe(2);
+      expect(app.counts()['active']).toBe(2);
+    });
+
+    it('closes one job from its card', async () => {
+      const app = await start(jobs());
+      await app.closeNoResponse(['Contoso']);
+      expect(status(app, 'Contoso')).toBe('noResponse');
+      expect(app.longAgo()).toHaveLength(2);
+    });
+
+    it('waits when the user keeps waiting', async () => {
+      const app = await start(jobs());
+      api.remindLater.mockResolvedValue(daysAgo(0));
+      await app.keepWaiting();
+      expect(api.remindLater).toHaveBeenCalledWith(['Northwind', 'Fabrikam']);
+      expect(app.longAgo()).toEqual([]);
+      expect(status(app, 'Northwind')).toBe('applied');
+    });
+
+    it('never comes with reminders off', async () => {
+      const app = await start(jobs());
+      await app.setRemindAfter(0);
+      expect(app.longAgo()).toEqual([]);
+    });
+
+    it('leaves the jobs as they are when closing fails', async () => {
+      const app = await start(jobs());
+      api.closeNoResponse.mockRejectedValueOnce(new Error('offline'));
+      await app.closeNoResponse();
+      expect(status(app, 'Northwind')).toBe('applied');
+      expect(app.error()).toContain('Could not close');
     });
   });
 

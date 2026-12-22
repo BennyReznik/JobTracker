@@ -82,16 +82,27 @@
     <app-update-bar [update]="u" (later)="updateLater()" (openSettings)="settingsOpen.set(true)" (updating)="updating.set($event)" />
   }
 
-  @if (noResponseCount(); as count) {
+  @if (followUpCount(); as count) {
     <div class="update remind" role="status">
       <span>
         🔔 {{ count }} {{ count === 1 ? 'application has' : 'applications have' }} had no response for {{ remindAfter() }} days or more.
       </span>
-      @if (page() === 'tracker' && filter() === 'noResponse') {
+      @if (page() === 'tracker' && filter() === 'followUp') {
         <button (click)="remindLater()" [title]="'Remind me about these again in ' + remindAfter() + ' days'">Remind me later about all</button>
       } @else {
-        <button (click)="showNoResponse()">Show {{ count === 1 ? 'it' : 'them' }}</button>
+        <button (click)="showFollowUp()">Show {{ count === 1 ? 'it' : 'them' }}</button>
       }
+    </div>
+  }
+
+  @if (longAgo().length; as count) {
+    <div class="update remind" role="status">
+      <span>
+        You applied to {{ count === 1 ? 'this job' : 'these ' + count + ' jobs' }} {{ longAgoDays }} days ago or more, with no response:
+        <strong>{{ longAgoNames() }}</strong>. Close {{ count === 1 ? 'it' : 'them' }} as No response?
+      </span>
+      <button (click)="closeNoResponse()" [disabled]="closing()">Close {{ count === 1 ? 'it' : 'all ' + count }}</button>
+      <button (click)="keepWaiting()" [disabled]="closing()" [title]="'Ask me again in ' + remindAfter() + ' days'">Keep waiting</button>
     </div>
   }
 
@@ -111,7 +122,7 @@
     <button
       class="stat"
       [class.active]="filter() === 'active'"
-      title="Everything except Rejected, Withdrawn and Skipped"
+      title="Everything except Rejected, Withdrawn, Skipped and No response"
       (click)="setFilter('active')"
     >
       <strong>{{ counts()['active'] }}</strong><span>Active</span>
@@ -129,12 +140,12 @@
     @if (remindAfter()) {
       <button
         class="stat"
-        [class.active]="filter() === 'noResponse'"
+        [class.active]="filter() === 'followUp'"
         style="--c: var(--s-int)"
         [title]="'Applied, with no response for ' + remindAfter() + ' days or more'"
-        (click)="setFilter('noResponse')"
+        (click)="setFilter('followUp')"
       >
-        <strong>{{ noResponseCount() }}</strong><span>No response</span>
+        <strong>{{ followUpCount() }}</strong><span>Follow up</span>
       </button>
     }
   </section>
@@ -219,10 +230,11 @@
           @if (j.resume) { <span class="sent">· sent {{ j.resume }}</span> }
         </div>
 
-        @if (noResponse()[j.id]; as days) {
+        @if (followUp()[j.id]; as days) {
           <div class="next soon no-response">
             🔔 No response for {{ days }} days
             <button class="small" (click)="$event.stopPropagation(); remindLater([j.id])" [title]="'Remind me again in ' + remindAfter() + ' days'">Remind me later</button>
+            <button class="small" (click)="$event.stopPropagation(); closeNoResponse([j.id])" [disabled]="closing()" title="You don't expect an answer anymore. You can change the status back any time.">Close as No response</button>
           </div>
         }
 

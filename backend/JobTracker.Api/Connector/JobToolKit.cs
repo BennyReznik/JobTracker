@@ -113,7 +113,7 @@ public static class JobToolKit
         if (Str(i, "status") is { } st)
         {
             if (!Enum.TryParse<JobStatus>(st, ignoreCase: true, out var parsed))
-                throw new FormatException("status must be one of wishlist, applied, interviewing, offer, rejected, withdrawn, skipped.");
+                throw new FormatException("status must be one of wishlist, applied, interviewing, offer, rejected, withdrawn, skipped, noResponse.");
             if (parsed != status) changes.Add("status");
             status = parsed;
         }

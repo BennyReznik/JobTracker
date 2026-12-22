@@ -8,7 +8,9 @@ public enum JobStatus
     Offer,
     Rejected,
     Withdrawn,
-    Skipped
+    Skipped,
+    /// <summary>Applied long ago and no answer is expected anymore: closed, like Rejected.</summary>
+    NoResponse
 }
 
 public class Job
@@ -76,4 +78,4 @@ public class AppSettings
 /// <param name="RemindAfterDays">Left out: stays as it is.</param>
 public record SettingsInput(string LeaveFrom, string LeaveTo, int? RemindAfterDays = null);
 
-public record RemindLaterInput(Guid[]? Ids);
+public record JobIdsInput(Guid[]? Ids);

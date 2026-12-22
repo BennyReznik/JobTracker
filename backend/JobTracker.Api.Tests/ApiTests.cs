@@ -190,6 +190,23 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Jobs_without_a_response_are_closed_together_but_not_one_that_was_answered()
+    {
+        async Task<string> Add(string status) =>
+            (string)(await (await _http.PostAsJsonAsync("/api/jobs", NewJob(status: status))).Content.ReadFromJsonAsync<JsonObject>())!["id"]!;
+        async Task<string?> Status(string id) => (string?)(await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!["status"];
+        var (waiting, answered, other) = (await Add("applied"), await Add("interviewing"), await Add("applied"));
+
+        var closed = await _http.PostAsJsonAsync("/api/jobs/no-response", new { ids = new[] { waiting, answered } });
+
+        closed.EnsureSuccessStatusCode();
+        Assert.Equal(2, (await closed.Content.ReadFromJsonAsync<JsonArray>())!.Count);
+        Assert.Equal("noResponse", await Status(waiting));
+        Assert.Equal("interviewing", await Status(answered));
+        Assert.Equal("applied", await Status(other));
+    }
+
+    [Fact]
     public async Task Profile_round_trip()
     {
         await _http.PutAsJsonAsync("/api/profile", new { profile = "  I live in Springfield.  " });

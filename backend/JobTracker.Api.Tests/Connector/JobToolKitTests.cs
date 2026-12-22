@@ -71,6 +71,7 @@ public class JobToolKitTests
     [InlineData("skipped", JobStatus.Skipped)]
     [InlineData("Interviewing", JobStatus.Interviewing)]
     [InlineData(" REJECTED ", JobStatus.Rejected)]
+    [InlineData("noResponse", JobStatus.NoResponse)]
     public void Status_is_read_in_any_case(string given, JobStatus expected)
     {
         var input = JobToolKit.Merge(Existing(), Args(new { status = given }), out _);

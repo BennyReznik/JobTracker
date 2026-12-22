@@ -54,6 +54,7 @@ export class FakeJobService {
   getSettings = vi.fn(async () => ({ leaveFrom: '08:00', leaveTo: '09:00', remindAfterDays: this.remindAfterDays }));
   remindAfterDays = 14;
   remindLater = vi.fn(async (_ids: string[]) => '2026-12-22');
+  closeNoResponse = vi.fn(async (ids: string[]) => this.jobs.filter((j) => ids.includes(j.id)).map((j): Job => ({ ...j, status: 'noResponse' })));
   saveSettings = vi.fn(async (_settings: Settings) => undefined);
   getAiStatus = vi.fn(async () => ({ connected: this.connected }));
   newRelease: Update | null = null;

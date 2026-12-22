@@ -109,7 +109,7 @@ public class JobMcpTools
         ResumeStore resumes,
         [Description("Company name")] string company,
         [Description("Job title")] string role,
-        [Description("wishlist, applied, interviewing, offer, rejected, withdrawn or skipped (decided not to apply; put the reason in notes)")] string status = "wishlist",
+        [Description("wishlist, applied, interviewing, offer, rejected, withdrawn, skipped (decided not to apply; put the reason in notes) or noResponse (applied long ago and the user expects no answer anymore)")] string status = "wishlist",
         [Description("Date applied, yyyy-MM-dd")] string? applied = null,
         [Description("Next step, e.g. 'Phone screen'")] string? nextStep = null,
         [Description("Date of the next step, yyyy-MM-dd")] string? nextDate = null,
@@ -147,7 +147,7 @@ public class JobMcpTools
         [Description("Job id from list_jobs")] string id,
         string? company = null,
         string? role = null,
-        [Description("wishlist, applied, interviewing, offer, rejected, withdrawn or skipped (decided not to apply; put the reason in notes)")] string? status = null,
+        [Description("wishlist, applied, interviewing, offer, rejected, withdrawn, skipped (decided not to apply; put the reason in notes) or noResponse (applied long ago and the user expects no answer anymore)")] string? status = null,
         [Description("Date applied, yyyy-MM-dd")] string? applied = null,
         string? nextStep = null,
         [Description("yyyy-MM-dd")] string? nextDate = null,
@@ -362,7 +362,7 @@ public class JobMcpPrompts
         (and get_job where you need next steps or notes). Don't change anything. Give me:
         - how many jobs are in each status;
         - next steps and their dates in the coming two weeks, soonest first, and any that are overdue;
-        - applications with no reply for more than two weeks, which may need a follow-up;
+        - applications with no reply for more than two weeks, which may need a follow-up, and those older than a month, which I may want to close as noResponse;
         - one or two short suggestions for what to do next.
         Keep it short and use the company and role names.
         """;

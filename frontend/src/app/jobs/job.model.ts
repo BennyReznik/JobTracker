@@ -5,7 +5,8 @@ export type JobStatus =
   | 'offer'
   | 'rejected'
   | 'withdrawn'
-  | 'skipped';
+  | 'skipped'
+  | 'noResponse';
 
 export interface StatusInfo {
   value: JobStatus;
@@ -21,15 +22,19 @@ export const STATUSES: StatusInfo[] = [
   { value: 'rejected', label: 'Rejected', color: 'var(--s-rej)' },
   { value: 'withdrawn', label: 'Withdrawn', color: 'var(--s-wish)' },
   { value: 'skipped', label: 'Skipped', color: 'var(--s-wish)' },
+  { value: 'noResponse', label: 'No response', color: 'var(--s-wish)' },
 ];
 
-/** Statuses that are finished: hidden by the "Active" filter. Skipped = decided not to apply (reason in notes). */
-export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', 'skipped'];
+/** Statuses that are finished: hidden by the "Active" filter. Skipped = decided not to apply (reason in notes). No response = applied long ago, no answer expected. */
+export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', 'skipped', 'noResponse'];
 
 export const isActive = (s: JobStatus): boolean => !CLOSED_STATUSES.includes(s);
 
 /** Status tiles: everything, only active applications, the ones to remind about, or one status. */
-export type JobFilter = 'all' | 'active' | 'noResponse' | JobStatus;
+export type JobFilter = 'all' | 'active' | 'followUp' | JobStatus;
+
+/** A reminded job this many days old gets the question whether to close it as No response. */
+export const LONG_AGO_DAYS = 30;
 
 /** The choices for when to remind about jobs without a response, in days; 0 is never. */
 export const REMIND_CHOICES: { days: number; label: string }[] = [
@@ -56,7 +61,7 @@ export const SORTS: { value: JobSort; label: string }[] = [
 
 /** Order for the "Status" sort: furthest along first, rejected at the bottom. */
 export const STATUS_SORT_ORDER: readonly JobStatus[] = [
-  'offer', 'interviewing', 'applied', 'wishlist', 'withdrawn', 'rejected', 'skipped',
+  'offer', 'interviewing', 'applied', 'wishlist', 'noResponse', 'withdrawn', 'rejected', 'skipped',
 ];
 
 /** What the form edits and the API accepts. */

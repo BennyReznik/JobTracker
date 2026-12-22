@@ -48,6 +48,11 @@ export class JobService {
     return firstValueFrom(this.http.post<{ remindFrom: string }>('/api/jobs/remind-later', { ids })).then((r) => r.remindFrom);
   }
 
+  /** Closes these jobs as No response, except any that isn't on Applied anymore; gives the jobs as they are now. */
+  closeNoResponse(ids: string[]): Promise<Job[]> {
+    return firstValueFrom(this.http.post<Job[]>('/api/jobs/no-response', { ids }));
+  }
+
   getSettings(): Promise<Settings> {
     return firstValueFrom(this.http.get<Settings>('/api/settings'));
   }

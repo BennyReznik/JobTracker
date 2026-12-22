@@ -4,7 +4,7 @@ import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
 import { JobDialog } from './jobs/job-dialog';
 import { arrival, daysWithoutResponse, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
-import { Job, JobFilter, JobSort, JobStatus, REMIND_CHOICES, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
+import { Job, JobFilter, JobSort, JobStatus, LONG_AGO_DAYS, REMIND_CHOICES, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
 import { CardMatch, matchLevel } from './jobs/match';
 import { Profile } from './profile/profile';
@@ -37,7 +37,7 @@ function loadSort(): JobSort {
 
 function loadFilter(): JobFilter {
   const saved = localStorage.getItem(FILTER_KEY);
-  const valid = ['all', 'active', 'noResponse', ...STATUSES.map((s) => s.value)];
+  const valid = ['all', 'active', 'followUp', ...STATUSES.map((s) => s.value)];
   return saved && valid.includes(saved) ? (saved as JobFilter) : 'all';
 }
 
@@ -115,7 +115,7 @@ export class App implements OnInit {
   });
 
   readonly visible = computed(() =>
-    sortJobs(filterJobs(this.jobs(), this.filter(), this.search(), this.noResponse()), this.sort()),
+    sortJobs(filterJobs(this.jobs(), this.filter(), this.search(), this.followUp()), this.sort()),
   );
 
   // ---- the reminder about jobs without a response ----
@@ -130,7 +130,7 @@ export class App implements OnInit {
   /** Moves on while the page stays open for days. */
   private readonly today = signal(new Date());
   /** The jobs to remind about: how many days ago the user applied, by job id. */
-  readonly noResponse = computed(() => {
+  readonly followUp = computed(() => {
     const result: Record<string, number> = {};
     for (const j of this.jobs()) {
       const days = daysWithoutResponse(j, this.remindAfter(), this.today());
@@ -138,12 +138,38 @@ export class App implements OnInit {
     }
     return result;
   });
-  readonly noResponseCount = computed(() => Object.keys(this.noResponse()).length);
+  readonly followUpCount = computed(() => Object.keys(this.followUp()).length);
+
+  /** The ones applied to so long ago that an answer is unlikely: the page asks whether to close them. */
+  readonly longAgo = computed(() => this.jobs().filter((j) => this.followUp()[j.id] >= LONG_AGO_DAYS));
+  readonly longAgoDays = LONG_AGO_DAYS;
+  readonly longAgoNames = computed(() => this.longAgo().map((j) => `${j.company} (${j.role})`).join(', '));
+  readonly closing = signal(false);
+
+  /** "Close as No response", for one job or all the page asks about. */
+  async closeNoResponse(ids = this.longAgo().map((j) => j.id)): Promise<void> {
+    if (this.closing()) return;
+    this.closing.set(true);
+    try {
+      const now = new Map((await this.api.closeNoResponse(ids)).map((j) => [j.id, j]));
+      this.jobs.update((list) => list.map((j) => now.get(j.id) ?? j));
+      this.error.set(null);
+    } catch {
+      this.error.set('Could not close as No response. Try again.');
+    } finally {
+      this.closing.set(false);
+    }
+  }
+
+  /** "Keep waiting": asks again after the reminder's number of days. */
+  async keepWaiting(): Promise<void> {
+    await this.remindLater(this.longAgo().map((j) => j.id));
+  }
 
   /** "Show them": the tracker with only those jobs. */
-  showNoResponse(): void {
+  showFollowUp(): void {
     this.search.set('');
-    this.setFilter('noResponse');
+    this.setFilter('followUp');
     this.show('tracker');
   }
 
@@ -151,14 +177,14 @@ export class App implements OnInit {
     const before = this.remindAfter();
     this.remindAfter.set(days);
     if (await this.saveSettings('Could not save when to remind you.')) {
-      if (days === 0 && this.filter() === 'noResponse') this.setFilter('all');   // its tile is gone
+      if (days === 0 && this.filter() === 'followUp') this.setFilter('all');   // its tile is gone
     } else {
       this.remindAfter.set(before);
     }
   }
 
   /** "Remind me later": starts counting the days again from today, for one job or all that are due. */
-  async remindLater(ids = Object.keys(this.noResponse())): Promise<void> {
+  async remindLater(ids = Object.keys(this.followUp())): Promise<void> {
     try {
       const remindFrom = await this.api.remindLater(ids);
       this.jobs.update((list) => list.map((j) => (ids.includes(j.id) ? { ...j, remindFrom } : j)));
@@ -195,7 +221,7 @@ export class App implements OnInit {
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
       this.remindAfter.set(settings.remindAfterDays);
-      if (!settings.remindAfterDays && this.filter() === 'noResponse') this.setFilter('all');
+      if (!settings.remindAfterDays && this.filter() === 'followUp') this.setFilter('all');
       void this.loadMatches();
       await this.checkAiStatus();
       void this.checkForUpdate();
