@@ -107,17 +107,8 @@ public sealed partial class PostingReader(HttpClient http, IJobBoardReader board
     /// <summary>Comeet, the hiring system of many Israeli companies, writes the job as data in the page.</summary>
     private static string? FromComeet(string html)
     {
-        if (Comeet().Match(html) is not { Success: true } m) return null;
-        try
-        {
-            var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(html[(m.Index + m.Length)..]));
-            using var doc = JsonDocument.ParseValue(ref reader);
-            if (!doc.RootElement.TryGetProperty("custom_fields", out var fields) || fields.ValueKind != JsonValueKind.Object
-                || !fields.TryGetProperty("details", out var details) || details.ValueKind != JsonValueKind.Array) return null;
-            return Text.Clean(string.Join("\n\n", details.EnumerateArray()
-                .Select(d => $"{Str(d, "name")}\n{Text.FromHtml(Str(d, "value"))}")));
-        }
-        catch (JsonException) { return null; }
+        using var job = ComeetPage.Data(html, Comeet());
+        return job is null ? null : ComeetPage.Description(job.RootElement);
     }
 
     /// <summary>BambooHR's pages are empty without a browser; the job is next to them: acme.bamboohr.com/careers/12/detail.</summary>

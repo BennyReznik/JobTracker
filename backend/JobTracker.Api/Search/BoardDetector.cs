@@ -21,7 +21,7 @@ public interface IBoardDetector
 public partial class BoardDetector(HttpClient http) : IBoardDetector
 {
     public const string Unsupported =
-        "This careers page doesn't use a job board Job Tracker can read. It reads Greenhouse, Lever, Ashby, SmartRecruiters and Eightfold. "
+        "This careers page doesn't use a job board Job Tracker can read. It reads Greenhouse, Lever, Ashby, SmartRecruiters, Eightfold and Comeet. "
         + "Open one of the company's jobs: if its link names one of those, paste that link instead.";
 
     // Careers pages are small; a page larger than this isn't searched further.
@@ -88,6 +88,7 @@ public partial class BoardDetector(HttpClient http) : IBoardDetector
             default:
                 // Greenhouse's embed script, written in the page as a link: ...greenhouse.io/embed/job_board/js?for=acme
                 if (host.EndsWith(".greenhouse.io") && query["for"] is { } forSlug) return Make(JobBoardKind.Greenhouse, forSlug);
+                if (ComeetPage.FromLink(uri) is { } comeet) return new(JobBoardKind.Comeet, comeet.Slug);
                 return EightfoldSite.FromLink(uri) is { } site ? new(JobBoardKind.Eightfold, site.Slug) : null;
         }
     }
@@ -126,6 +127,6 @@ public partial class BoardDetector(HttpClient http) : IBoardDetector
     }
 
     // Links to the boards: their own hosts, with a path or the embed query.
-    [GeneratedRegex(@"https?://(?:[a-z0-9-]+\.)*(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|jobs\.nvidia\.com|apply\.careers\.microsoft\.com)[^\s""'<>)\\]*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"https?://(?:[a-z0-9-]+\.)*(?:greenhouse\.io|lever\.co|ashbyhq\.com|smartrecruiters\.com|comeet\.com?|jobs\.nvidia\.com|apply\.careers\.microsoft\.com)[^\s""'<>)\\]*", RegexOptions.IgnoreCase)]
     private static partial Regex BoardLink();
 }

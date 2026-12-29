@@ -103,6 +103,70 @@ public class JobBoardsTests
         Assert.Equal("https://jobs.smartrecruiters.com/Acme/744000", job.Url);
     }
 
+    private const string ComeetHtml = """
+        <script>var COMPANY_DATA ;
+          COMPANY_DATA = {"name": "Acme", "company_uid": "12.34A"};
+          COMPANY_POSITIONS_DATA = [
+            {"uid": "56.789", "name": "Backend Engineer ", "workplace_type": "Hybrid", "time_updated": "2026-12-28T20:20:23Z",
+             "location": {"name": "Tel-Aviv, Israel", "country": "IL", "city": "Tel Aviv-Yafo", "is_remote": true},
+             "url_comeet_hosted_page": "https://www.comeet.com/jobs/acme/12.34A/backend-engineer/56.789", "url_active_page": "https://acme.example/careers",
+             "custom_fields": {"details": [{"name": "Description", "value": "\u003Cp\u003EWe build }; things.\u003C/p\u003E"},
+               {"name": "Requirements", "value": "\u003Cul\u003E\u003Cli\u003EC#\u003C/li\u003E\u003C/ul\u003E"}, {"name": "Benefits", "value": null}]}},
+            {"uid": "56.78A", "name": "Support Engineer", "workplace_type": null, "url_active_page": "https://acme.example/careers/2",
+             "location": {"name": "Office", "country": "US", "city": "New York", "is_remote": true}, "custom_fields": null},
+            {"uid": "56.78B", "name": "Inside only", "is_internal": true, "url_active_page": "https://acme.example/careers/3"}
+          ];
+          POSITION_DATA = null;</script>
+        """;
+
+    [Fact]
+    public void Reads_the_jobs_in_a_Comeet_careers_page()
+    {
+        var read = ComeetPage.Parse(ComeetHtml);
+
+        Assert.Equal("Acme", read.CompanyName);
+        Assert.Collection(read.Jobs,
+            j =>
+            {
+                Assert.Equal(("56.789", "Backend Engineer", Workplace.Hybrid), (j.ExternalId, j.Role, j.Workplace));
+                Assert.Equal("Tel Aviv-Yafo, Israel", j.Location);
+                Assert.Equal("https://www.comeet.com/jobs/acme/12.34A/backend-engineer/56.789", j.Url);
+                Assert.Equal("Description\nWe build }; things.\n\nRequirements\nC#", j.Description);
+                Assert.Null(j.PostedUtc);   // only the last change is known
+            },
+            j =>
+            {
+                Assert.Equal(("Office, New York, United States", Workplace.Remote), (j.Location, j.Workplace));
+                Assert.Equal("https://acme.example/careers/2", j.Url);
+                Assert.Null(j.Description);
+            });
+    }
+
+    [Fact]
+    public async Task Reads_a_Comeet_page_and_says_when_there_is_none()
+    {
+        var asked = new List<string>();
+        var reader = new JobBoardReader(new HttpClient(new Answers(r =>
+        {
+            asked.Add(r.RequestUri!.AbsoluteUri);
+            // An unknown company's link leads to Comeet's home page.
+            return new(HttpStatusCode.OK) { Content = new StringContent(asked.Count == 1 ? ComeetHtml : "<html>Hire better</html>") };
+        })));
+
+        Assert.Equal(2, (await reader.ReadAsync(JobBoardKind.Comeet, "acme/12.34A", default)).Jobs.Count);
+        Assert.Equal(["https://www.comeet.com/jobs/acme/12.34A"], asked);
+        await Assert.ThrowsAsync<BoardException>(() => reader.ReadAsync(JobBoardKind.Comeet, "acme/12.34B", default));
+        await Assert.ThrowsAsync<BoardException>(() => reader.ReadAsync(JobBoardKind.Comeet, "acme/../x", default));
+        Assert.Equal(2, asked.Count);
+        // A company without open jobs is still there.
+        Assert.Empty(ComeetPage.Parse("<script>COMPANY_POSITIONS_DATA = [];</script>").Jobs);
+    }
+
+    [Fact]
+    public void Finds_Comeet_in_a_careers_page() =>
+        Assert.Equal(new BoardRef(JobBoardKind.Comeet, "acme/12.34A"),
+            BoardDetector.FromPage("""<a href="https://www.comeet.com/">Comeet</a> <a href="https://www.comeet.com/jobs/acme/12.34A/Backend Engineer/56.789">Backend Engineer</a>"""));
+
     [Fact]
     public void An_unexpected_answer_reads_as_no_jobs()
     {
@@ -120,6 +184,8 @@ public class JobBoardsTests
     [InlineData("https://jobs.ashbyhq.com/acme/34413f8d/application", JobBoardKind.Ashby, "acme")]
     [InlineData("https://jobs.smartrecruiters.com/AcmeGroup/744000167024609-qa", JobBoardKind.SmartRecruiters, "AcmeGroup")]
     [InlineData("https://careers.smartrecruiters.com/AcmeGroup", JobBoardKind.SmartRecruiters, "AcmeGroup")]
+    [InlineData("https://www.comeet.com/jobs/acme/12.34A", JobBoardKind.Comeet, "acme/12.34A")]
+    [InlineData("https://www.comeet.co/jobs/Acme.com/12.34a/backend-engineer/56.789", JobBoardKind.Comeet, "acme.com/12.34A")]
     public void Knows_a_job_board_link(string link, JobBoardKind board, string slug) =>
         Assert.Equal(new BoardRef(board, slug), BoardDetector.FromLink(new Uri(link)));
 
@@ -127,6 +193,9 @@ public class JobBoardsTests
     [InlineData("https://acme.example/careers")]
     [InlineData("https://boards.greenhouse.io/")]
     [InlineData("https://www.linkedin.com/jobs/view/123")]
+    [InlineData("https://www.comeet.com/")]
+    [InlineData("https://www.comeet.com/jobs/acme")]
+    [InlineData("https://www.comeet.com/resources/blog/hiring")]
     public void Other_links_are_not_a_board(string link) =>
         Assert.Null(BoardDetector.FromLink(new Uri(link)));
 
@@ -310,6 +379,8 @@ public class SearchFilterTests
     [InlineData("https://www.acme.example/job/4000000001/backend-engineer?gh_jid=4000000001", "4000000001")]
     [InlineData("https://job-boards.greenhouse.io/embed/job_app?for=acme&token=8000000003", "8000000003")]
     [InlineData("https://www.acme.example/careers-post/4000000002/", "4000000002")]
+    // Comeet: the company's own page.
+    [InlineData("https://www.acme.example/careers/position/?jobid=56.78A", "56.78A")]
     // Lever, Ashby and SmartRecruiters.
     [InlineData("https://jobs.lever.co/acme/8A6A1463-8425-4161-a504-9378cc83a903/apply", "8a6a1463-8425-4161-a504-9378cc83a903")]
     [InlineData("https://jobs.smartrecruiters.com/Acme/744000167024609-backend-engineer", "744000167024609")]

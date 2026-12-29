@@ -256,7 +256,7 @@ public class JobMcpTools
     }
 
     [McpServerTool(Name = "watch_company", Title = "Watch a company's job board", Destructive = false)]
-    [Description("Have Job Tracker watch a company's job board: it reads it every few hours and lists all its jobs in list_found_jobs. Give the company's careers page or a link to one of its jobs. Works for companies on Greenhouse, Lever, Ashby, SmartRecruiters and Eightfold (Microsoft, NVIDIA). For Eightfold add the location to the link (https://jobs.nvidia.com/careers?location=Israel); without one only the newest 500 jobs are read.")]
+    [Description("Have Job Tracker watch a company's job board: it reads it every few hours and lists all its jobs in list_found_jobs. Give the company's careers page or a link to one of its jobs. Works for companies on Greenhouse, Lever, Ashby, SmartRecruiters, Comeet and Eightfold (Microsoft, NVIDIA). For Eightfold add the location to the link (https://jobs.nvidia.com/careers?location=Israel); without one only the newest 500 jobs are read.")]
     public static async Task<string> WatchCompany(
         JobWatcher watcher,
         [Description("The company's careers page, or a link to one of its jobs")] string link,

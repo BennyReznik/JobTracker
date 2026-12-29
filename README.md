@@ -58,8 +58,9 @@ Job Tracker has two pages, with a switch at the top: **Job board** lists the ope
 **Tracker** holds the jobs you saved, applied to or skipped. It opens on the job board.
 
 **Choose the websites.** Click **Websites** and paste a company's careers page or the link of one of its jobs. Many
-companies list their jobs on Greenhouse, Lever, Ashby, SmartRecruiters or Eightfold, and Job Tracker reads those public job lists.
-If a careers page uses something else, it says so. It reads every open job when it starts and then every 6 hours (you can
+companies list their jobs on Greenhouse, Lever, Ashby, SmartRecruiters, Comeet or Eightfold, and Job Tracker reads those public job lists.
+If a careers page uses something else, it says so. Comeet doesn't say when a job was posted, so its jobs show no
+posted date. It reads every open job when it starts and then every 6 hours (you can
 change that) while it runs.
 
 Microsoft and NVIDIA are on Eightfold, which gives a few jobs at a time and refuses programs that ask often. Add a place

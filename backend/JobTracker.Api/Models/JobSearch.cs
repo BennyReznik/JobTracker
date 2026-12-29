@@ -9,6 +9,8 @@ public enum JobBoardKind
     SmartRecruiters,
     /// <summary>Large companies' careers sites (Microsoft, NVIDIA); see Search/Eightfold.cs.</summary>
     Eightfold,
+    /// <summary>Many Israeli companies' careers pages; see Search/Comeet.cs.</summary>
+    Comeet,
 }
 
 /// <summary>A company whose job board Job Tracker reads every few hours (see Search/JobWatcher.cs).</summary>
@@ -17,7 +19,7 @@ public class WatchedCompany
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public JobBoardKind Board { get; set; }
-    /// <summary>The company's id on its board, such as "stripe" in boards.greenhouse.io/stripe. For Eightfold, see EightfoldSite.</summary>
+    /// <summary>The company's id on its board, such as "stripe" in boards.greenhouse.io/stripe. For Eightfold and Comeet, see EightfoldSite and ComeetPage.</summary>
     public string Slug { get; set; } = "";
     /// <summary>What the user pasted: a careers page or a job-board link.</summary>
     public string? CareersUrl { get; set; }

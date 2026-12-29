@@ -150,7 +150,8 @@ public sealed partial class TrackedJobs
     [GeneratedRegex(@"(?<=[?&](?:gh_jid|token)=)\d+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")]
     private static partial Regex BoardJobId();
 
-    [GeneratedRegex(@"(?<![\p{L}\p{N}])\d{7,}(?!\d)")]
+    // Also Comeet's short ids: acme.example/careers?jobid=12.34a.
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])\d{7,}(?!\d)|(?<=[/=])[0-9a-f]{2}\.[0-9a-f]{3}(?![\p{L}\p{N}.])")]
     private static partial Regex LongNumber();
 
     [GeneratedRegex(@"\s+")]

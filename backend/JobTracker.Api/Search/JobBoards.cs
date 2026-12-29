@@ -50,6 +50,11 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
     public async Task<BoardRead> ReadAsync(JobBoardKind board, string slug, CancellationToken ct)
     {
         if (board == JobBoardKind.Eightfold) return await ReadEightfoldAsync(slug, ct);
+        if (board == JobBoardKind.Comeet)
+        {
+            var page = ComeetPage.FromSlug(slug) ?? throw new BoardException($"\"{slug}\" isn't a careers page on Comeet.");
+            return ComeetPage.Parse(await GetAsync(board, page.Url, ct, accept: "text/html"));
+        }
         if (!IsValidSlug(slug)) throw new BoardException($"\"{slug}\" isn't a company id on {Label(board)}.");
         var s = Uri.EscapeDataString(slug);
         switch (board)
@@ -111,11 +116,11 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
     }
 
     /// <summary>waits: how many seconds to wait, each time the site says it's asked too often, before asking again.</summary>
-    private async Task<string> GetAsync(JobBoardKind board, string url, CancellationToken ct, int[]? waits = null, int tried = 0)
+    private async Task<string> GetAsync(JobBoardKind board, string url, CancellationToken ct, int[]? waits = null, int tried = 0, string accept = "application/json")
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd($"JobTracker/{AppInfo.Version}");
-        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd(accept);
         HttpResponseMessage response;
         try { response = await http.SendAsync(request, ct); }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
@@ -131,7 +136,7 @@ public class JobBoardReader(HttpClient http) : IJobBoardReader
                 var asked = response.Headers.RetryAfter?.Delta ?? TimeSpan.Zero;
                 var wait = TimeSpan.FromSeconds(Math.Clamp(asked.TotalSeconds, waits[tried], 120));
                 await Wait(wait, ct);
-                return await GetAsync(board, url, ct, waits, tried + 1);
+                return await GetAsync(board, url, ct, waits, tried + 1, accept);
             }
             if (!response.IsSuccessStatusCode)
                 throw new BoardException($"{Label(board)} answered {(int)response.StatusCode}. Job Tracker tries again at the next check.");
