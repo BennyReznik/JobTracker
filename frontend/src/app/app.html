@@ -82,30 +82,12 @@
     <app-update-bar [update]="u" (later)="updateLater()" (openSettings)="settingsOpen.set(true)" (updating)="updating.set($event)" />
   }
 
-  @if (followUpCount(); as count) {
+  @if (page() === 'board' && followUpCount()) {
     <div class="update remind" role="status">
       <span>
-        🔔 {{ count }} {{ count === 1 ? 'application has' : 'applications have' }} had no response for {{ remindAfter() }} days or more.
+        🔔 {{ followUpCount() }} {{ followUpCount() === 1 ? 'application has' : 'applications have' }} had no response for {{ remindAfter() }} days or more.
       </span>
-      @if (page() === 'tracker' && filter() === 'followUp') {
-        <button (click)="remindLater()" [title]="'Remind me about these again in ' + remindAfter() + ' days'">Remind me later about all</button>
-      } @else {
-        <button (click)="showFollowUp()">Show {{ count === 1 ? 'it' : 'them' }}</button>
-      }
-      @if (longAgo().length; as old) {
-        <details>
-          <summary>{{ old }} {{ old === 1 ? 'was' : 'were' }} sent {{ longAgoDays }} days ago or more. Close {{ old === 1 ? 'it' : 'them' }} as No response?</summary>
-          <ul>
-            @for (j of longAgo(); track j.id) {
-              <li>{{ j.company }}, {{ j.role }}</li>
-            }
-          </ul>
-          <div class="long-ago-actions">
-            <button (click)="closeNoResponse()" [disabled]="closing()">Close {{ old === 1 ? 'it' : 'all ' + old }}</button>
-            <button (click)="keepWaiting()" [disabled]="closing()" [title]="'Ask me again in ' + remindAfter() + ' days'">Keep waiting</button>
-          </div>
-        </details>
-      }
+      <button (click)="showFollowUp()">Show {{ followUpCount() === 1 ? 'it' : 'them' }}</button>
     </div>
   }
 
@@ -118,145 +100,28 @@
       (openInTracker)="showInTracker($event)"
     />
   } @else {
-  <section class="stats">
-    <button class="stat" [class.active]="filter() === 'all'" (click)="setFilter('all')">
-      <strong>{{ counts()['all'] }}</strong><span>All</span>
-    </button>
-    <button
-      class="stat"
-      [class.active]="filter() === 'active'"
-      title="Everything except Rejected, Withdrawn, Skipped and No response"
-      (click)="setFilter('active')"
-    >
-      <strong>{{ counts()['active'] }}</strong><span>Active</span>
-    </button>
-    @for (s of statuses; track s.value) {
-      <button
-        class="stat"
-        [class.active]="filter() === s.value"
-        [style.--c]="s.color"
-        (click)="setFilter(s.value)"
-      >
-        <strong>{{ counts()[s.value] }}</strong><span>{{ s.label }}</span>
-      </button>
-    }
-    @if (remindAfter()) {
-      <button
-        class="stat"
-        [class.active]="filter() === 'followUp'"
-        style="--c: var(--s-int)"
-        [title]="'Applied, with no response for ' + remindAfter() + ' days or more'"
-        (click)="setFilter('followUp')"
-      >
-        <strong>{{ followUpCount() }}</strong><span>Follow up</span>
-      </button>
-    }
-  </section>
-
-  <section class="toolbar">
-    <input
-      type="search"
-      placeholder="Search company, role, location, notes…"
-      [ngModel]="search()"
-      (ngModelChange)="search.set($event)"
+    <app-tracker
+      [jobs]="jobs()"
+      [loading]="loading()"
+      [matches]="matches()"
+      [reading]="reading()"
+      [followUp]="followUp()"
+      [longAgo]="longAgo()"
+      [closing]="closing()"
+      [today]="today()"
+      [remindAfter]="remindAfter()"
+      [remindChoices]="remindChoices()"
+      [leaveFrom]="leaveFrom()"
+      [leaveTo]="leaveTo()"
+      [target]="trackerTarget()"
+      (changed)="showSaved($event)"
+      (edit)="openEdit($event)"
+      (remindLater)="remindLater($event)"
+      (closeLongAgo)="closeNoResponse()"
+      (keepWaiting)="keepWaiting()"
+      (remindAfterChange)="setRemindAfter($event)"
+      (leaveChange)="setLeaveWindow($event)"
     />
-    <label class="sort">
-      <span>Sort</span>
-      <select [ngModel]="sort()" (ngModelChange)="setSort($event)">
-        @for (s of sorts; track s.value) {
-          <option [value]="s.value">{{ s.label }}</option>
-        }
-      </select>
-    </label>
-    <div class="leave">
-      <span>Leave home</span>
-      <input type="time" [ngModel]="leaveFrom()" (ngModelChange)="leaveFrom.set($event)" (change)="saveLeaveWindow()" />
-      <span>–</span>
-      <input type="time" [ngModel]="leaveTo()" (ngModelChange)="leaveTo.set($event)" (change)="saveLeaveWindow()" />
-    </div>
-    <label class="sort" title="Reminds you of jobs that are still on Applied this long after you applied">
-      <span>Remind me if no response after</span>
-      <select [ngModel]="remindAfter()" (ngModelChange)="setRemindAfter($event)">
-        @for (c of remindChoices(); track c.days) {
-          <option [ngValue]="c.days">{{ c.label }}</option>
-        }
-      </select>
-    </label>
-  </section>
-
-  @if (reading()) {
-    <p class="dim reading" role="status">Reading {{ reading() }} {{ reading() === 1 ? 'posting' : 'postings' }} to work out the match with your resume…</p>
-  }
-
-  @if (loading()) {
-    <p class="empty">Loading…</p>
-  } @else if (visible().length === 0) {
-    <p class="empty">No jobs to show.</p>
-  }
-
-  <section class="list">
-    @for (j of visible(); track j.id) {
-      <article class="card" [id]="'job-' + j.id" [class.highlighted]="highlighted() === j.id" (click)="openEdit(j)">
-        <div class="row">
-          <div>
-            <h2><button class="open" (click)="$event.stopPropagation(); openEdit(j)" [attr.aria-label]="'Edit ' + j.company + ', ' + j.role">{{ j.company }}</button></h2>
-            <div class="role">{{ j.role }}</div>
-          </div>
-          <div class="marks">
-            @if (matches()[j.id]; as m) {
-              <span class="percent" [class]="matchLevel(m.percent)" title="How well the posting matches your resume as it is now. Open the job to see the skills.">{{ m.percent }}% match</span>
-              @if (m.resume) {
-                <span class="dim resume-name" [title]="m.resume === j.resume ? 'The resume you sent' : 'Your resume that fits this job best'">{{ m.resume }}</span>
-              }
-            }
-            <span class="badge" [style.--c]="statusInfo(j.status).color">{{ statusInfo(j.status).label }}</span>
-          </div>
-        </div>
-
-        @if (j.location) {
-          <div class="meta">📍 {{ j.location }}</div>
-        }
-
-        @if (duration(j.carMin, j.carMax); as d) {
-          <div class="meta" [title]="j.carNote ?? ''">
-            🚗 {{ d }} · arrive {{ arrival(j.carMin, j.carMax) }}
-          </div>
-        }
-        @if (duration(j.transitMin, j.transitMax); as d) {
-          <div class="meta" [title]="j.transitNote ?? ''">
-            🚆 {{ d }} · arrive {{ arrival(j.transitMin, j.transitMax) }}
-          </div>
-        }
-
-        <div class="meta dim">
-          @if (j.applied) { Applied {{ j.applied }} } @else { Date applied not set }
-          @if (j.resume) { <span class="sent">· sent {{ j.resume }}</span> }
-        </div>
-
-        @if (followUp()[j.id]; as days) {
-          <div class="next soon no-response">
-            🔔 No response for {{ days }} days
-            <button class="small" (click)="$event.stopPropagation(); remindLater([j.id])" [title]="'Remind me again in ' + remindAfter() + ' days'">Remind me later</button>
-            <button class="small" (click)="$event.stopPropagation(); closeNoResponse([j.id])" [disabled]="closing()" title="You don't expect an answer anymore. You can change the status back any time.">Close as No response</button>
-          </div>
-        }
-
-        @if (j.nextStep || j.nextDate) {
-          <div class="next" [class.overdue]="dueState(j) === 'overdue'" [class.soon]="dueState(j) === 'soon'">
-            Next: {{ j.nextStep }} @if (j.nextDate) { <span>({{ j.nextDate }})</span> }
-          </div>
-        }
-
-        @if (j.notes) {
-          <p class="notes">{{ j.notes }}</p>
-        }
-
-        @if (j.url) {
-          <a [href]="j.url" target="_blank" rel="noopener" (click)="$event.stopPropagation()">Open posting ↗</a>
-        }
-      </article>
-    }
-  </section>
   }
 </main>
 
@@ -264,7 +129,7 @@
   <app-job-dialog
     [job]="editing()"
     (close)="closeDialog()"
-    (saved)="showSaved($event)"
+    (saved)="jobSaved($event)"
     (changedElsewhere)="showSaved($event)"
     (deleted)="removeFromList($event)"
     (openChat)="closeDialog(); chatOpen.set(true)"

@@ -1,25 +1,48 @@
-import { arrival, daysWithoutResponse, dueState, duration, filterJobs, sortJobs } from './job-display';
+import { arrival, daysWithoutResponse, dueState, duration, filterJobs, groupJobs, sortJobs, waitingDays } from './job-display';
+import { STATUSES } from './job.model';
 import { job } from './testing';
 
 describe('job display', () => {
-  describe('filters and search', () => {
-    const jobs = [
-      job({ company: 'Northwind', status: 'interviewing', location: 'Springfield' }),
-      job({ company: 'Contoso', status: 'rejected', notes: 'Kubernetes and Go' }),
-      job({ company: 'Fabrikam', status: 'skipped' }),
-      job({ company: 'Litware', status: 'wishlist' }),
-    ];
-    const names = (list: { company: string }[]) => list.map((j) => j.company);
+  const names = (list: { company: string }[]) => list.map((j) => j.company);
 
-    it('filters by status, or the active ones', () => {
-      expect(names(filterJobs(jobs, 'active', ''))).toEqual(['Northwind', 'Litware']);
-      expect(names(filterJobs(jobs, 'rejected', ''))).toEqual(['Contoso']);
-      expect(names(filterJobs(jobs, 'all', ''))).toHaveLength(4);
+  it('searches company, role, location and notes, ignoring case', () => {
+    const jobs = [job({ company: 'Northwind', location: 'Springfield' }), job({ company: 'Contoso', notes: 'Kubernetes and Go' })];
+    expect(names(filterJobs(jobs, 'springfield'))).toEqual(['Northwind']);
+    expect(names(filterJobs(jobs, ' KUBERNETES '))).toEqual(['Contoso']);
+    expect(names(filterJobs(jobs, ' '))).toEqual(['Northwind', 'Contoso']);
+  });
+
+  describe('the groups', () => {
+    const today = new Date('2026-12-22T15:00:00');
+
+    it('have every job once, whatever its status', () => {
+      const jobs = STATUSES.map((s) => job({ company: s.label, status: s.value }));
+      const groups = groupJobs(jobs, {}, today);
+      expect(names(groups.needsYou)).toEqual(['Offer']);
+      expect(names(groups.inProgress)).toEqual(['Applied', 'Interviewing']);
+      expect(names(groups.saved)).toEqual(['Wishlist']);
+      expect(names(groups.closed)).toEqual(['Rejected', 'Withdrawn', 'Skipped', 'No response']);
     });
 
-    it('searches company, role, location and notes, ignoring case', () => {
-      expect(names(filterJobs(jobs, 'all', 'springfield'))).toEqual(['Northwind']);
-      expect(names(filterJobs(jobs, 'all', ' KUBERNETES '))).toEqual(['Contoso']);
+    it('put what is due under "Needs you", but nothing that is closed', () => {
+      const jobs = [
+        job({ company: 'Reminder' }),
+        job({ company: 'Call tomorrow', status: 'interviewing', nextDate: '2026-12-23' }),
+        job({ company: 'Apply by yesterday', status: 'wishlist', nextDate: '2026-12-21' }),
+        job({ company: 'Call next month', status: 'interviewing', nextDate: '2027-01-20' }),
+        job({ company: 'Rejected', status: 'rejected', nextDate: '2026-12-22' }),
+      ];
+      const groups = groupJobs(jobs, { Reminder: 20 }, today);
+      expect(names(groups.needsYou)).toEqual(['Reminder', 'Call tomorrow', 'Apply by yesterday']);
+      expect(names(groups.inProgress)).toEqual(['Call next month']);
+      expect(names(groups.closed)).toEqual(['Rejected']);
+    });
+
+    it('count the days an application has waited', () => {
+      expect(waitingDays(job({ applied: '2026-12-01' }), today)).toBe(21);
+      expect(waitingDays(job({ applied: '2026-12-22' }), today)).toBe(0);
+      expect(waitingDays(job({ applied: null }), today)).toBeNull();
+      expect(waitingDays(job({ applied: '2026-12-01', status: 'interviewing' }), today)).toBeNull();
     });
   });
 

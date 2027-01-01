@@ -1,0 +1,219 @@
+<div class="groups" role="group" aria-label="Groups of jobs">
+  @for (g of groups; track g.value) {
+    <button [attr.aria-pressed]="group() === g.value" [title]="g.about" (click)="setGroup(g.value)">
+      {{ g.label }} <strong>{{ found()[g.value].length }}</strong>
+    </button>
+  }
+</div>
+
+<div class="toolbar">
+  <input
+    type="search"
+    placeholder="Search company, role, location, notes…"
+    aria-label="Search all groups"
+    [ngModel]="search()"
+    (ngModelChange)="setSearch($event)"
+  />
+  @if (group() === 'closed') {
+    <select aria-label="Which closed jobs" [ngModel]="closedStatus()" (ngModelChange)="setClosedStatus($event)">
+      <option value="">All closed</option>
+      @for (s of closedStatuses; track s.value) {
+        <option [value]="s.value">{{ s.label }}</option>
+      }
+    </select>
+  }
+  <label>
+    Sort
+    <select [ngModel]="sort()" (ngModelChange)="setSort($event)">
+      @for (s of sorts; track s.value) {
+        <option [value]="s.value">{{ s.label }}</option>
+      }
+    </select>
+  </label>
+  <details
+    #options
+    class="options"
+    (document:click)="closeOptions(options, $event.target)"
+    (focusout)="closeOptions(options, $event.relatedTarget)"
+    (keydown.escape)="options.open = false; optionsButton.focus()"
+  >
+    <summary #optionsButton>Options</summary>
+    <div class="menu">
+      <label>
+        Remind me if no response after
+        <select [ngModel]="remindAfter()" (ngModelChange)="remindAfterChange.emit($event)">
+          @for (c of remindChoices(); track c.days) {
+            <option [ngValue]="c.days">{{ c.label }}</option>
+          }
+        </select>
+      </label>
+      <div class="leave" role="group" aria-label="Leave home between" title="For the arrival times of each commute">
+        <span>Leave home between</span>
+        <input #from type="time" aria-label="Earliest" [value]="leaveFrom()" (change)="leaveChange.emit({ from: from.value, to: to.value })" />
+        <span>and</span>
+        <input #to type="time" aria-label="Latest" [value]="leaveTo()" (change)="leaveChange.emit({ from: from.value, to: to.value })" />
+      </div>
+    </div>
+  </details>
+</div>
+
+@if (group() === 'needsYou' && followUpIds().length) {
+  <div class="remind" role="status">
+    <span>
+      {{ followUpIds().length }} {{ followUpIds().length === 1 ? 'application has' : 'applications have' }} had no response for
+      {{ remindAfter() }} days or more.
+    </span>
+    <button class="small" (click)="remindLater.emit(followUpIds())" [title]="'Remind me about these again in ' + remindAfter() + ' days'">Remind me later about all</button>
+    @if (longAgo().length; as old) {
+      <details>
+        <summary>{{ old }} {{ old === 1 ? 'was' : 'were' }} sent {{ longAgoDays }} days ago or more. Close {{ old === 1 ? 'it' : 'them' }} as No response?</summary>
+        <ul>
+          @for (j of longAgo(); track j.id) {
+            <li>{{ j.company }}, {{ j.role }}</li>
+          }
+        </ul>
+        <div class="choices">
+          <button class="small" (click)="closeLongAgo.emit()" [disabled]="closing()">Close {{ old === 1 ? 'it' : 'all ' + old }}</button>
+          <button class="small" (click)="keepWaiting.emit()" [disabled]="closing()" [title]="'Ask me again in ' + remindAfter() + ' days'">Keep waiting</button>
+        </div>
+      </details>
+    }
+  </div>
+}
+
+@if (reading()) {
+  <p class="dim reading" role="status">Reading {{ reading() }} {{ reading() === 1 ? 'posting' : 'postings' }} to work out the match with your resume…</p>
+}
+
+@if (loading()) {
+  <p class="empty">Loading…</p>
+} @else if (!visible().length && !selected()) {
+  <p class="empty">
+    @if (search().trim()) {
+      No jobs in {{ groupLabel(group()) }} match the search. The numbers above show where there are some.
+    } @else {
+      @switch (group()) {
+        @case ('needsYou') { Nothing needs you right now. }
+        @case ('inProgress') { No other applications in progress. }
+        @case ('saved') { No saved jobs. Choose Save for later on the job board, or add a job here. }
+        @default { No closed jobs{{ closedStatus() ? ' with this status' : '' }}. }
+      }
+    }
+  </p>
+} @else {
+  <div class="panes" [class.picked]="selected()">
+    <div class="left">
+      @if (!visible().length) {
+        <p class="empty">No more jobs here.</p>
+      }
+      <ul class="list" aria-label="Jobs">
+        @for (j of visible(); track j.id) {
+          <li>
+            <button class="job" [id]="'job-' + j.id" [class.active]="selected()?.id === j.id" [attr.aria-current]="selected()?.id === j.id ? 'true' : null" (click)="select(j)">
+              <span class="text">
+                <strong>{{ j.company }}</strong>
+                <span class="dim">{{ j.role }}</span>
+                @if (group() !== 'closed' && due(j); as due) {
+                  <span class="next" [class]="due">Next: {{ j.nextStep }} ({{ j.nextDate }})</span>
+                }
+                @if (waiting(j); as d) {
+                  <span class="wait" [class.late]="late(d)" [title]="'Applied ' + j.applied + ', no response yet'">
+                    <span class="line" aria-hidden="true">
+                      <span class="fill" [style.width.%]="along(d)"></span>
+                      @if (remindAfter() && remindAfter() < longAgoDays) {
+                        <span class="mark" [style.left.%]="along(remindAfter())"></span>
+                      }
+                    </span>
+                    {{ days(d) }}
+                  </span>
+                } @else if (waiting(j) === 0) {
+                  <span class="dim">Applied today</span>
+                } @else {
+                  <span class="dim">
+                    <span class="badge" [style.--c]="statusInfo(j.status).color">{{ statusInfo(j.status).label }}</span>
+                    @if (j.applied) { Applied {{ j.applied }} }
+                  </span>
+                }
+              </span>
+              @if (matches()[j.id]; as m) {
+                <span class="percent" [class]="matchLevel(m.percent)" title="Match with your resume">{{ m.percent }}%</span>
+              }
+            </button>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <section class="detail" aria-label="The job">
+      <!-- A new panel for each job, so nothing of the one before stays in it. -->
+      @for (j of selected() ? [selected()!] : []; track j.id) {
+        <button class="small back" (click)="back()">← All jobs</button>
+        <h2>{{ j.company }}</h2>
+        <p class="role">{{ j.role }}</p>
+        @if (j.location) { <p class="dim where">{{ j.location }}</p> }
+
+        <div class="actions">
+          <label class="status">
+            Status
+            <select #status (change)="pickStatus(j, status)" [disabled]="busy()">
+              @for (s of statuses; track s.value) {
+                <option [value]="s.value" [selected]="s.value === j.status">{{ s.label }}</option>
+              }
+            </select>
+          </label>
+          <button (click)="edit.emit(j)">Edit</button>
+          @if (j.url) { <a class="button plain" [href]="j.url" target="_blank" rel="noopener">Open posting ↗</a> }
+        </div>
+
+        @if (error(); as e) { <p class="bad" role="alert">{{ e }}</p> }
+        @if (change(); as c) {
+          <p class="changed" role="status">
+            <span>Saved as {{ c.label }}{{ groupOf(j) === group() ? '' : ', now in ' + groupLabel(groupOf(j)) }}.</span>
+            <button class="small" (click)="undo(c)" [disabled]="busy()">Undo</button>
+          </p>
+        }
+
+        @if (followUp()[j.id]; as d) {
+          <div class="box due">
+            <span>No response for {{ d }} days</span>
+            <button class="small" (click)="remindLater.emit([j.id])" [title]="'Remind me again in ' + remindAfter() + ' days'">Remind me later</button>
+            <button class="small" (click)="setStatus(j, 'noResponse')" [disabled]="busy()" title="You don't expect an answer anymore. You can change the status back any time.">Close as No response</button>
+          </div>
+        }
+
+        <dl>
+          @if (j.nextStep || j.nextDate) {
+            <dt>Next step</dt>
+            <dd class="next" [class]="groupOf(j) === 'closed' ? null : due(j)">{{ j.nextStep }} @if (j.nextDate) { ({{ j.nextDate }}) }</dd>
+          }
+          @if (j.applied) { <dt>Applied</dt><dd>{{ j.applied }}</dd> }
+          @if (j.resume) { <dt>Resume sent</dt><dd>{{ j.resume }}</dd> }
+          @if (duration(j.carMin, j.carMax); as d) {
+            <dt>By car</dt>
+            <dd>{{ d }}, arrive {{ arrival(j.carMin, j.carMax) }} @if (j.carNote) { <span class="dim">{{ j.carNote }}</span> }</dd>
+          }
+          @if (duration(j.transitMin, j.transitMax); as d) {
+            <dt>By transit</dt>
+            <dd>{{ d }}, arrive {{ arrival(j.transitMin, j.transitMax) }} @if (j.transitNote) { <span class="dim">{{ j.transitNote }}</span> }</dd>
+          }
+        </dl>
+
+        @if (posting(); as p) {
+          <div class="box">
+            <app-match-view [match]="p.match">
+              @if (p.linkFailed) {
+                No match percentage: the link doesn't show the posting. Choose Edit and paste its text.
+              } @else {
+                No match percentage: the posting's text isn't here. Choose Edit to paste it.
+              }
+            </app-match-view>
+          </div>
+        }
+
+        @if (j.notes) { <p class="notes">{{ j.notes }}</p> }
+      } @empty {
+        <p class="empty">Pick a job to read it.</p>
+      }
+    </section>
+  </div>
+}

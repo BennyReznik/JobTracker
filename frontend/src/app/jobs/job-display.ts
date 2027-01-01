@@ -1,4 +1,4 @@
-import { Job, JobFilter, JobSort, JobStatus, STATUS_SORT_ORDER, isActive } from './job.model';
+import { Job, JobGroup, JobSort, JobStatus, STATUS_SORT_ORDER, isActive } from './job.model';
 
 /** How the job list shows and orders jobs. Plain functions, so they're easy to test. */
 
@@ -21,16 +21,29 @@ function daysSince(date: string, today: Date): number {
   return Math.round((start.getTime() - new Date(date + 'T00:00:00').getTime()) / 86400000);
 }
 
-/** The jobs that match the status tile and the search text (company, role, location, notes; case ignored). `followUp`: the jobs to remind about, by id. */
-export function filterJobs(jobs: Job[], filter: JobFilter, search: string, followUp: Record<string, number> = {}): Job[] {
+/** How many days a job has waited for a response: it's still on Applied. Null for the others, or without an applied date. */
+export function waitingDays(job: Job, today = new Date()): number | null {
+  return job.status === 'applied' && job.applied ? Math.max(0, daysSince(job.applied, today)) : null;
+}
+
+/** The one group a job is in. `followUp`: the jobs to remind about, by id. */
+export function groupOf(job: Job, followUp: Record<string, number>, today = new Date()): JobGroup {
+  if (!isActive(job.status)) return 'closed';
+  if (job.id in followUp || job.status === 'offer' || dueState(job.nextDate, today)) return 'needsYou';
+  return job.status === 'wishlist' ? 'saved' : 'inProgress';
+}
+
+export function groupJobs(jobs: Job[], followUp: Record<string, number>, today = new Date()): Record<JobGroup, Job[]> {
+  const result: Record<JobGroup, Job[]> = { needsYou: [], inProgress: [], saved: [], closed: [] };
+  for (const j of jobs) result[groupOf(j, followUp, today)].push(j);
+  return result;
+}
+
+/** The jobs with the search text in the company, role, location or notes; case ignored. */
+export function filterJobs(jobs: Job[], search: string): Job[] {
   const q = search.trim().toLowerCase();
-  return jobs.filter((j) => {
-    if (filter === 'followUp') {
-      if (!(j.id in followUp)) return false;
-    } else if (filter === 'active' ? !isActive(j.status) : filter !== 'all' && j.status !== filter) return false;
-    if (!q) return true;
-    return [j.company, j.role, j.location, j.notes].filter(Boolean).some((v) => v!.toLowerCase().includes(q));
-  });
+  if (!q) return jobs;
+  return jobs.filter((j) => [j.company, j.role, j.location, j.notes].some((v) => v?.toLowerCase().includes(q)));
 }
 
 /** 'updated' keeps the API order (most recently updated first). */

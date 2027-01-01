@@ -23,53 +23,21 @@ describe('App', () => {
     history.replaceState(null, '', location.pathname);
   });
 
-  describe('filters and search', () => {
-    const jobs = [
-      job({ company: 'Northwind', status: 'interviewing', location: 'Springfield' }),
-      job({ company: 'Contoso', status: 'rejected', notes: 'Kubernetes and Go' }),
-      job({ company: 'Fabrikam', status: 'skipped' }),
-      job({ company: 'Litware', status: 'wishlist' }),
-    ];
-
-    it('counts each status and the active ones', async () => {
-      const app = await start(jobs);
-      expect(app.counts()['all']).toBe(4);
-      expect(app.counts()['active']).toBe(2);
-      expect(app.counts()['skipped']).toBe(1);
-    });
-
-    it('filters by status tile and remembers the choice', async () => {
-      const app = await start(jobs);
-      app.setFilter('active');
-      expect(app.visible().map((j) => j.company)).toEqual(['Northwind', 'Litware']);
-      app.setFilter('rejected');
-      expect(app.visible().map((j) => j.company)).toEqual(['Contoso']);
-      expect(localStorage.getItem('jobTracker.filter')).toBe('rejected');
-    });
-
-    it('searches company, role, location and notes, ignoring case', async () => {
-      const app = await start(jobs);
-      app.search.set('springfield');
-      expect(app.visible().map((j) => j.company)).toEqual(['Northwind']);
-      app.search.set('KUBERNETES');
-      expect(app.visible().map((j) => j.company)).toEqual(['Contoso']);
-    });
-  });
-
   describe('the reminder about jobs without a response', () => {
     const jobs = [
       job({ company: 'Northwind', applied: '2020-01-01' }),
       job({ company: 'Contoso', applied: '2020-01-01', status: 'rejected' }),
       job({ company: 'Fabrikam', applied: '2020-02-01' }),
     ];
-    const names = (app: App) => app.visible().map((j) => j.company);
-
-    it('counts the jobs and shows them on request', async () => {
+    it('counts the jobs, and shows them in the tracker on request', async () => {
       const app = await start(jobs);
       expect(app.followUpCount()).toBe(2);
       app.showFollowUp();
       expect(app.page()).toBe('tracker');
-      expect(names(app)).toEqual(['Northwind', 'Fabrikam']);
+      expect(app.trackerTarget()).toEqual({ group: 'needsYou' });
+      // Not again when the user comes back to the tracker later.
+      app.show('tracker');
+      expect(app.trackerTarget()).toBeNull();
     });
 
     it('is put off for one job or for all', async () => {
@@ -82,13 +50,11 @@ describe('App', () => {
       expect(app.followUpCount()).toBe(0);
     });
 
-    it('is saved when changed, and turning it off goes back to all jobs', async () => {
+    it('is saved when changed, and can be turned off', async () => {
       const app = await start(jobs);
-      app.showFollowUp();
       await app.setRemindAfter(0);
       expect(api.saveSettings).toHaveBeenCalledWith({ leaveFrom: '08:00', leaveTo: '09:00', remindAfterDays: 0 });
       expect(app.followUpCount()).toBe(0);
-      expect(names(app)).toHaveLength(3);
     });
 
     it('keeps the old setting when saving fails', async () => {
@@ -123,15 +89,6 @@ describe('App', () => {
       expect(status(app, 'Northwind')).toBe('noResponse');
       expect(status(app, 'Contoso')).toBe('applied');
       expect(app.longAgo()).toEqual([]);
-      expect(app.counts()['noResponse']).toBe(2);
-      expect(app.counts()['active']).toBe(2);
-    });
-
-    it('closes one job from its card', async () => {
-      const app = await start(jobs());
-      await app.closeNoResponse(['Contoso']);
-      expect(status(app, 'Contoso')).toBe('noResponse');
-      expect(app.longAgo()).toHaveLength(2);
     });
 
     it('waits when the user keeps waiting', async () => {
@@ -159,26 +116,6 @@ describe('App', () => {
   });
 
   describe('the match with the resume', () => {
-    it('is shown on the cards of the jobs that have one', async () => {
-      api = new FakeJobService();
-      api.jobs = [job({ company: 'Northwind' }), job({ company: 'Contoso', resume: 'Full stack' })];
-      api.matches = { matches: { Northwind: { percent: 72, resume: null }, Contoso: { percent: 0, resume: 'Full stack' } }, reading: 0 };
-      TestBed.configureTestingModule({ imports: [App], providers: [{ provide: JobService, useValue: api }] });
-      history.replaceState(null, '', '#tracker');
-      const fixture = TestBed.createComponent(App);
-      const page = fixture.nativeElement as HTMLElement;
-      await vi.waitFor(() => {
-        fixture.detectChanges();
-        expect(page.querySelectorAll('.card .percent').length).toBe(2);
-      });
-      expect(page.querySelector('#job-Northwind .percent.match-high')?.textContent).toBe('72% match');
-      expect(page.querySelector('#job-Northwind .resume-name')).toBeNull();
-      expect(page.querySelector('#job-Contoso .marks')?.textContent).toContain('0% match');
-      expect(page.querySelector('#job-Contoso .resume-name')?.textContent).toBe('Full stack');
-      expect(page.querySelector('#job-Contoso')?.textContent).toContain('sent Full stack');
-      expect(page.querySelector('.reading')).toBeNull();
-    });
-
     it('is asked for again while postings are being read, and after a job is saved', async () => {
       const app = await start([job({ company: 'Northwind' })]);
       await vi.waitFor(() => expect(api.getMatches).toHaveBeenCalledTimes(1));
@@ -318,15 +255,17 @@ describe('App', () => {
       await vi.waitFor(() => expect(reloaded.page()).toBe('board'));
     });
 
-    it('shows a job just applied to in the tracker, whatever was filtered there', async () => {
+    it('shows a job just applied to or added in the tracker', async () => {
       const app = await start();
-      app.setFilter('rejected');
-      app.search.set('something else');
       api.jobs = [job({ id: 'j1', company: 'Acme', status: 'applied' })];
       await app.showInTracker('j1');
       expect(app.page()).toBe('tracker');
-      expect(app.visible().map((j) => j.id)).toEqual(['j1']);
-      expect(app.highlighted()).toBe('j1');
+      expect(app.trackerTarget()).toEqual({ jobId: 'j1' });
+
+      app.openNew();
+      app.jobSaved(job({ id: 'j2', company: 'Contoso' }));
+      expect(app.jobs().map((j) => j.id)).toEqual(['j2', 'j1']);
+      expect(app.trackerTarget()).toEqual({ jobId: 'j2' });
     });
   });
 
@@ -415,12 +354,6 @@ describe('App', () => {
       const app = await start([job({ company: 'Acme' }), job({ company: 'Fabrikam' })]);
       app.removeFromList('Acme');
       expect(app.jobs().map((j) => j.company)).toEqual(['Fabrikam']);
-    });
-
-    it('remembers the sort order', async () => {
-      const app = await start();
-      app.setSort('status');
-      expect(localStorage.getItem('jobTracker.sort')).toBe('status');
     });
   });
 

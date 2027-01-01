@@ -98,14 +98,19 @@ compared with all of them and shows the best percentage with that resume's name;
 When you apply, pick the one you sent under **Resume sent** (your AI can do it too): the job then keeps showing the match
 with that one. It stays on the job when you rename the resume or remove it later.
 
-**No response yet?** The tracker reminds you of jobs that are still on Applied two weeks after you applied: at the top of
-the page, under the **Follow up** tile, and on the job itself. Choose another time, or **Never**, next to the search box.
+**The tracker** lists your jobs in four groups: **Needs you** (no response for a while, a next step that is overdue or due
+within 3 days, or an offer), **In progress**, **Saved** (the wishlist) and **Closed**. Pick a job to read it beside the
+list. Change its status there, with **Undo** if you picked the wrong one, or choose **Edit** for everything else. Searching
+looks in all groups: their numbers show where the matches are.
+
+**No response yet?** The line under each application shows how long it has waited, over 30 days. Two weeks after you applied
+(the mark on the line), a job that is still on Applied moves to **Needs you**. Choose another time, or **Never**, under **Options**.
 **Remind me later** starts the count again from today. A job whose next step is today or later isn't included, and changing its status ends the
 reminder. Reminders show only inside Job Tracker.
 
 After 30 days, the reminder also lists those jobs and asks whether to close them as **No response**, a status for applications you don't
 expect an answer to anymore. They no longer count as active. **Keep waiting** asks again later. You can also close one job
-from its card, and if an answer does come, change its status like any other. With reminders on **Never**, it doesn't ask.
+at a time, and if an answer does come, change its status like any other. With reminders on **Never**, it doesn't ask.
 
 Only the companies' public job lists and the postings your tracked jobs link to are read; nothing about you is sent.
 No AI runs in the background: the AI is used only when you ask it to check a job. Your AI app can use the same lists through the connector ("watch Figma's

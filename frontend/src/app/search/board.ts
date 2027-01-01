@@ -35,7 +35,7 @@ function loadApplying(): Applying[] {
   selector: 'app-board',
   imports: [FormsModule, Companies, MatchView],
   templateUrl: './board.html',
-  styleUrl: './board.css',
+  styleUrls: ['../panes.css', './board.css'],
 })
 export class Board implements OnInit {
   private readonly api = inject(SearchService);

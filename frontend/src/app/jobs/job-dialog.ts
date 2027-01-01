@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Modal } from '../modal';
-import { Job, JobInput, STATUSES, emptyJob } from './job.model';
+import { Job, JobInput, STATUSES, emptyJob, toInput } from './job.model';
 import { JobService } from './job.service';
 import { JobPosting } from './match';
 import { MatchView } from './match-view';
@@ -63,8 +63,7 @@ export class JobDialog implements OnInit {
     this.error.set(null);
     if (job) {
       void this.loadPosting(job.id);
-      const { id: _id, updatedUtc: _u, remindFrom: _r, ...input } = job;
-      this.form = { ...input };
+      this.form = toInput(job);
     } else {
       this.form = emptyJob();
     }

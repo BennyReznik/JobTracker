@@ -25,13 +25,20 @@ export const STATUSES: StatusInfo[] = [
   { value: 'noResponse', label: 'No response', color: 'var(--s-wish)' },
 ];
 
-/** Statuses that are finished: hidden by the "Active" filter. Skipped = decided not to apply (reason in notes). No response = applied long ago, no answer expected. */
+/** Statuses that are finished: in the "Closed" group. Skipped = decided not to apply (reason in notes). No response = applied long ago, no answer expected. */
 export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', 'skipped', 'noResponse'];
 
 export const isActive = (s: JobStatus): boolean => !CLOSED_STATUSES.includes(s);
 
-/** Status tiles: everything, only active applications, the ones to remind about, or one status. */
-export type JobFilter = 'all' | 'active' | 'followUp' | JobStatus;
+/** The tracker's groups; each job is in exactly one (see groupOf in job-display.ts). */
+export type JobGroup = 'needsYou' | 'inProgress' | 'saved' | 'closed';
+
+export const GROUPS: { value: JobGroup; label: string; about: string }[] = [
+  { value: 'needsYou', label: 'Needs you', about: 'No response for a while, a next step that is due, or an offer' },
+  { value: 'inProgress', label: 'In progress', about: 'Your other applications and interviews' },
+  { value: 'saved', label: 'Saved', about: 'On the wishlist, to apply later' },
+  { value: 'closed', label: 'Closed', about: 'Rejected, withdrawn, skipped or no response' },
+];
 
 /** A reminded job this many days old gets the question whether to close it as No response. */
 export const LONG_AGO_DAYS = 30;
@@ -91,6 +98,12 @@ export interface Job extends JobInput {
   updatedUtc: string;
   /** "Remind me later" was clicked on this day (yyyy-mm-dd). */
   remindFrom?: string | null;
+}
+
+/** The part of a job that can be edited. */
+export function toInput(job: Job): JobInput {
+  const { id: _id, updatedUtc: _u, remindFrom: _r, ...input } = job;
+  return input;
 }
 
 export interface Settings {

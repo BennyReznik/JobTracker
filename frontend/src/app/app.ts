@@ -1,19 +1,17 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
 import { JobDialog } from './jobs/job-dialog';
-import { arrival, daysWithoutResponse, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
-import { Job, JobFilter, JobSort, JobStatus, LONG_AGO_DAYS, REMIND_CHOICES, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
+import { daysWithoutResponse } from './jobs/job-display';
+import { Job, LONG_AGO_DAYS, REMIND_CHOICES, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
-import { CardMatch, matchLevel } from './jobs/match';
+import { CardMatch } from './jobs/match';
+import { Tracker, TrackerTarget } from './jobs/tracker';
 import { Profile } from './profile/profile';
 import { Board } from './search/board';
 import { UpdateBar } from './update/update-bar';
 import { UpdateSettings } from './update/update-settings';
 
-const FILTER_KEY = 'jobTracker.filter';
-const SORT_KEY = 'jobTracker.sort';
 const CHAT_HINT_KEY = 'jobTracker.chatHint';
 const UPDATE_LATER_KEY = 'jobTracker.updateLater';
 /** How often an open page asks for a newer release. */
@@ -30,20 +28,9 @@ function pageFromAddress(): Page {
   return location.hash === '#tracker' ? 'tracker' : 'board';
 }
 
-function loadSort(): JobSort {
-  const saved = localStorage.getItem(SORT_KEY);
-  return SORTS.some((s) => s.value === saved) ? (saved as JobSort) : 'updated';
-}
-
-function loadFilter(): JobFilter {
-  const saved = localStorage.getItem(FILTER_KEY);
-  const valid = ['all', 'active', 'followUp', ...STATUSES.map((s) => s.value)];
-  return saved && valid.includes(saved) ? (saved as JobFilter) : 'all';
-}
-
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile, Board, Chat, JobDialog, UpdateBar, UpdateSettings],
+  imports: [ConnectAi, Profile, Board, Chat, JobDialog, Tracker, UpdateBar, UpdateSettings],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -55,8 +42,8 @@ export class App implements OnInit {
 
   readonly page = signal<Page>(pageFromAddress());
   private readonly board = viewChild(Board);
-  /** The tracked job to point out, after "See it in the tracker". */
-  readonly highlighted = signal<string | null>(null);
+  /** What the tracker opens on: the job of "See it in the tracker", or the group of "Show them". */
+  readonly trackerTarget = signal<TrackerTarget | null>(null);
 
   constructor() {
     const follow = () => this.page.set(pageFromAddress());
@@ -66,19 +53,16 @@ export class App implements OnInit {
   }
 
   show(page: Page): void {
-    this.highlighted.set(null);
+    this.trackerTarget.set(null);
     this.page.set(page);
     location.hash = page;
   }
 
-  /** "See it in the tracker": the whole list, with that job in view. */
+  /** "See it in the tracker": that job, in its group. */
   async showInTracker(id: string): Promise<void> {
-    this.search.set('');
-    this.setFilter('all');
     this.show('tracker');
-    this.highlighted.set(id);
     await this.refresh();
-    setTimeout(() => document.getElementById(`job-${id}`)?.scrollIntoView({ block: 'center' }));
+    this.trackerTarget.set({ jobId: id });
   }
 
   /** The resume may have changed, and with it how well the jobs match. */
@@ -88,13 +72,7 @@ export class App implements OnInit {
     void this.refresh();   // A renamed resume has its new name on the jobs too.
   }
 
-  readonly statuses = STATUSES;
-  readonly sorts = SORTS;
-
   readonly jobs = signal<Job[]>([]);
-  readonly filter = signal<JobFilter>(loadFilter());
-  readonly sort = signal<JobSort>(loadSort());
-  readonly search = signal('');
   readonly leaveFrom = signal('08:00');
   readonly leaveTo = signal('09:00');
   readonly error = signal<string | null>(null);
@@ -103,20 +81,6 @@ export class App implements OnInit {
   /** The Add job / Edit job window: open, and the job it edits (null for a new one). */
   readonly dialogOpen = signal(false);
   readonly editing = signal<Job | null>(null);
-
-  readonly counts = computed(() => {
-    const result: Record<string, number> = { all: this.jobs().length, active: 0 };
-    for (const s of STATUSES) result[s.value] = 0;
-    for (const j of this.jobs()) {
-      result[j.status]++;
-      if (isActive(j.status)) result['active']++;
-    }
-    return result;
-  });
-
-  readonly visible = computed(() =>
-    sortJobs(filterJobs(this.jobs(), this.filter(), this.search(), this.followUp()), this.sort()),
-  );
 
   // ---- the reminder about jobs without a response ----
 
@@ -128,7 +92,7 @@ export class App implements OnInit {
     return REMIND_CHOICES.some((c) => c.days === days) ? REMIND_CHOICES : [...REMIND_CHOICES, { days, label: `${days} days` }];
   });
   /** Moves on while the page stays open for days. */
-  private readonly today = signal(new Date());
+  readonly today = signal(new Date());
   /** The jobs to remind about: how many days ago the user applied, by job id. */
   readonly followUp = computed(() => {
     const result: Record<string, number> = {};
@@ -142,15 +106,14 @@ export class App implements OnInit {
 
   /** The ones applied to so long ago that an answer is unlikely: the page asks whether to close them. */
   readonly longAgo = computed(() => this.jobs().filter((j) => this.followUp()[j.id] >= LONG_AGO_DAYS));
-  readonly longAgoDays = LONG_AGO_DAYS;
   readonly closing = signal(false);
 
-  /** "Close as No response", for one job or all the page asks about. */
-  async closeNoResponse(ids = this.longAgo().map((j) => j.id)): Promise<void> {
+  /** "Close all": the jobs the tracker asks about become No response. */
+  async closeNoResponse(): Promise<void> {
     if (this.closing()) return;
     this.closing.set(true);
     try {
-      const now = new Map((await this.api.closeNoResponse(ids)).map((j) => [j.id, j]));
+      const now = new Map((await this.api.closeNoResponse(this.longAgo().map((j) => j.id))).map((j) => [j.id, j]));
       this.jobs.update((list) => list.map((j) => now.get(j.id) ?? j));
       this.error.set(null);
     } catch {
@@ -165,21 +128,16 @@ export class App implements OnInit {
     await this.remindLater(this.longAgo().map((j) => j.id));
   }
 
-  /** "Show them": the tracker with only those jobs. */
+  /** "Show them": the tracker, with the jobs that need the user. */
   showFollowUp(): void {
-    this.search.set('');
-    this.setFilter('followUp');
     this.show('tracker');
+    this.trackerTarget.set({ group: 'needsYou' });
   }
 
   async setRemindAfter(days: number): Promise<void> {
     const before = this.remindAfter();
     this.remindAfter.set(days);
-    if (await this.saveSettings('Could not save when to remind you.')) {
-      if (days === 0 && this.filter() === 'followUp') this.setFilter('all');   // its tile is gone
-    } else {
-      this.remindAfter.set(before);
-    }
+    if (!(await this.saveSettings('Could not save when to remind you.'))) this.remindAfter.set(before);
   }
 
   /** "Remind me later": starts counting the days again from today, for one job or all that are due. */
@@ -191,11 +149,6 @@ export class App implements OnInit {
     } catch {
       this.error.set('Could not put off the reminder. Try again.');
     }
-  }
-
-  setSort(s: JobSort): void {
-    this.sort.set(s);
-    localStorage.setItem(SORT_KEY, s);
   }
 
   /** The connection to the program is lost: it stopped, e.g. its window was closed. */
@@ -220,7 +173,6 @@ export class App implements OnInit {
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
       this.remindAfter.set(settings.remindAfterDays);
-      if (!settings.remindAfterDays && this.filter() === 'followUp') this.setFilter('all');
       void this.loadMatches();
       await this.checkAiStatus();
       void this.checkForUpdate();
@@ -239,28 +191,12 @@ export class App implements OnInit {
     }
   }
 
-  statusInfo(s: JobStatus): StatusInfo {
-    return STATUSES.find((x) => x.value === s)!;
-  }
-
-  setFilter(f: JobFilter): void {
-    this.filter.set(f);
-    localStorage.setItem(FILTER_KEY, f);
-  }
-
-  // ---- shown on each job card (see jobs/job-display.ts) ----
-
-  arrival(min: number | null, max: number | null): string | null {
-    return arrival(min, max, this.leaveFrom(), this.leaveTo());
-  }
-
-  readonly duration = duration;
+  // ---- the match with the resume ----
 
   /** How well each job matches the resume that fits it best (or the one sent), by job id; only the jobs whose posting is known. */
   readonly matches = signal<Record<string, CardMatch>>({});
   /** How many postings are still being read from their links. */
   readonly reading = signal(0);
-  readonly matchLevel = matchLevel;
   private matchesTimer?: ReturnType<typeof setTimeout>;
 
   /** Again while postings are being read, so the percentages appear as they come in. */
@@ -273,17 +209,15 @@ export class App implements OnInit {
       clearTimeout(this.matchesTimer);
       if (reading > 0 && !this.destroyRef.destroyed) this.matchesTimer = setTimeout(() => void this.loadMatches(), MATCHES_AGAIN_MS);
     } catch {
-      this.reading.set(0);   // The cards stay as they are; Refresh asks again.
+      this.reading.set(0);   // The matches stay as they are; Refresh asks again.
     }
-  }
-
-  dueState(j: Job): 'overdue' | 'soon' | null {
-    return dueState(j.nextDate);
   }
 
   // ---- settings ----
 
-  async saveLeaveWindow(): Promise<void> {
+  async setLeaveWindow({ from, to }: { from: string; to: string }): Promise<void> {
+    this.leaveFrom.set(from);
+    this.leaveTo.set(to);
     await this.saveSettings('Could not save the leaving-time window (use HH:mm).');
   }
 
@@ -463,6 +397,12 @@ export class App implements OnInit {
 
   closeDialog(): void {
     this.dialogOpen.set(false);
+  }
+
+  /** Saved in the window. A new job is shown in the tracker, whichever group it's in. */
+  jobSaved(job: Job): void {
+    this.showSaved(job);
+    if (!this.editing()) this.trackerTarget.set({ jobId: job.id });
   }
 
   /** Added or updated (or found changed elsewhere): show that version in the list. */
