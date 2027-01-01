@@ -10,5 +10,6 @@ dist/
 /backups/
 /export/
 /release/
+/evals-results/
 /practice/
 /.claude/

@@ -1,12 +1,20 @@
 :host { display: block; }
 
 .top {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 16px 24px; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px;
+  padding: 12px 24px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
 .top h1 { margin: 0; font-size: 20px; }
 
-main { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 90px; }
+/* Room for the chat beside the page. */
+@media (min-width: 1300px) { main.with-chat { margin-right: 460px; max-width: none; } }
+
+/* The two pages. */
+.pages { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
+.pages button { border-color: transparent; background: none; padding: 6px 14px; white-space: nowrap; }
+.pages button.active { background: var(--surface); border-color: var(--border); font-weight: 600; }
+.page-count { color: var(--muted); font-size: 13px; font-weight: 400; margin-left: 2px; }
 
 
 .error {
@@ -24,43 +32,8 @@ main { max-width: 960px; margin: 0 auto; padding: 20px 16px 60px; }
 .update span { flex: 1 1 320px; }
 .update a { color: var(--accent); font-weight: 600; }
 
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
-.stat {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  border-left: 4px solid var(--c, var(--accent)); text-align: left;
-}
-.stat strong { font-size: 22px; }
-.stat span { color: var(--muted); font-size: 13px; }
-.stat.active { outline: 2px solid var(--accent); }
-
-.toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; align-items: center; }
-.toolbar input[type='search'] { flex: 1 1 260px; }
-.toolbar .sort { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
-
-.leave { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-
-.empty { color: var(--muted); text-align: center; padding: 30px 0; }
-
-.list { display: grid; gap: 12px; }
-.card {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  padding: 14px 16px; cursor: pointer;
-}
-.card:hover { border-color: var(--accent); }
-.card h2 { margin: 0; font-size: 17px; }
-.row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-.role { color: var(--muted); }
-.badge {
-  background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c);
-  border: 1px solid var(--c); border-radius: 999px; padding: 2px 10px; font-size: 12px; white-space: nowrap;
-}
-.meta { margin-top: 6px; font-size: 13.5px; }
-.dim { color: var(--muted); }
-.next { margin-top: 8px; font-size: 13.5px; }
-.next.soon { color: var(--s-int); font-weight: 600; }
-.next.overdue { color: var(--danger); font-weight: 600; }
-.notes { margin: 8px 0 0; color: var(--muted); font-size: 13.5px; white-space: pre-wrap; }
-.card a { display: inline-block; margin-top: 8px; color: var(--accent); }
+.remind { background: color-mix(in srgb, var(--s-int) 10%, transparent); border-color: var(--s-int); }
+.remind > span { flex-basis: 200px; }
 
 .top-actions { display: flex; gap: 8px; }
 button.on { outline: 2px solid var(--accent); }
@@ -97,10 +70,10 @@ button.nudge::after {
 /* Narrow screens: the title on its own line, the buttons wrap and share the width. */
 @media (max-width: 720px) {
   .top { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 16px; }
+  .pages button { flex: 1; }
   .top-actions { flex-wrap: wrap; }
   .top-actions > button, .hint-anchor { flex: 1 1 auto; }
   .hint-anchor > button { flex: 1; }
   .start-hint { left: 0; right: auto; }
   .start-hint::before { left: 40px; right: auto; }
 }
-

@@ -65,49 +65,108 @@ public class ResumeStoreTests : IDisposable
     [Fact]
     public void Saved_text_is_tidied_and_read_back()
     {
-        var store = new ResumeStore(_dir.Path);
-        store.Set("resume.txt", "Dana   Example  \r\n\r\n\r\n\r\nC#\t\t.NET\r\n");
-        var r = store.Get();
-
-        Assert.NotNull(r);
-        Assert.Equal("resume.txt", r.FileName);
+        new ResumeStore(_dir.Path).Add(null, "Backend.txt", "Dana   Example  \r\n\r\n\r\n\r\nC#\t\t.NET\r\n");
+        var r = Assert.Single(new ResumeStore(_dir.Path).All());
+        Assert.Equal(("Backend", "Backend.txt"), (r.Name, r.FileName));
         Assert.Equal("Dana Example\n\nC#\t\t.NET", r.Text);
+    }
+
+    [Fact]
+    public void Keeps_several_in_the_order_they_were_added_each_with_its_own_name()
+    {
+        var store = new ResumeStore(_dir.Path);
+        store.Add(null, "cv.pdf", "one");
+        store.Add(null, "CV.docx", "two");
+        store.Add("Full stack", "cv.pdf", "three");
+        Assert.Equal(["cv", "CV (2)", "Full stack"], store.All().Select(r => r.Name));
+        Assert.Equal("three", store.Find(" full STACK ")?.Text);
+        Assert.Null(store.Find("other"));
+        Assert.Null(store.Find(null));
     }
 
     [Fact]
     public void Only_the_file_name_is_kept_not_the_path()
     {
         var store = new ResumeStore(_dir.Path);
-        Assert.Equal("cv.txt", store.Set(Path.Combine("C:", "Users", "me", "cv.txt"), "text").FileName);
-        Assert.Equal("Pasted text", store.Set("   ", "text").FileName);
+        Assert.Equal("cv.txt", store.Add(null, Path.Combine("C:", "Users", "me", "cv.txt"), "text").FileName);
+        Assert.Equal("Pasted text", store.Add(null, "   ", "text").FileName);
     }
 
     [Fact]
     public void Empty_text_is_refused()
     {
         var store = new ResumeStore(_dir.Path);
-        Assert.Throws<InvalidDataException>(() => store.Set("resume.txt", " \n\t "));
-        Assert.Null(store.Get());
+        Assert.Throws<InvalidDataException>(() => store.Add(null, "resume.txt", " \n\t "));
+        Assert.Empty(store.All());
     }
 
     [Fact]
     public void Very_long_text_is_cut()
     {
-        var store = new ResumeStore(_dir.Path);
-        var saved = store.Set("big.txt", new string('a', ResumeStore.MaxChars + 500));
+        var saved = new ResumeStore(_dir.Path).Add(null, "big.txt", new string('a', ResumeStore.MaxChars + 500));
         Assert.Equal(ResumeStore.MaxChars, saved.Text.Length);
     }
 
     [Fact]
-    public void Clear_removes_it_and_a_damaged_file_reads_as_none()
+    public void A_change_keeps_the_rest_and_a_name_can_be_used_only_once()
     {
         var store = new ResumeStore(_dir.Path);
-        store.Set("resume.txt", "text");
-        store.Clear();
-        Assert.Null(store.Get());
+        var first = store.Add("Backend", "a.pdf", "one");
+        store.Add("Full stack", "b.pdf", "two");
 
-        File.WriteAllText(_dir.File("resume.json"), "{ not json");
-        Assert.Null(store.Get());
+        Assert.Throws<InvalidDataException>(() => store.Update(first.Id, "full stack", null, null));
+        Assert.Throws<InvalidDataException>(() => store.Update(first.Id, "  ", null, null));
+        Assert.Null(store.Update(Guid.NewGuid(), "x", null, null));
+
+        var renamed = store.Update(first.Id, "BACKEND", null, null)!.Value;
+        Assert.Equal(("Backend", "BACKEND", "one"), (renamed.Before.Name, renamed.After.Name, renamed.After.Text));
+        var replaced = store.Update(first.Id, null, "new.pdf", "three")!.Value.After;
+        Assert.Equal(("BACKEND", "new.pdf", "three"), (replaced.Name, replaced.FileName, replaced.Text));
+        Assert.Equal(["BACKEND", "Full stack"], store.All().Select(r => r.Name));
+    }
+
+    [Fact]
+    public void There_is_a_limit()
+    {
+        var store = new ResumeStore(_dir.Path);
+        for (var i = 0; i < ResumeStore.MaxResumes; i++) store.Add(null, "cv.txt", "text");
+        Assert.Contains("Remove one first", Assert.Throws<InvalidDataException>(() => store.Add(null, "cv.txt", "text")).Message);
+    }
+
+    [Fact]
+    public void A_damaged_file_reads_as_none()
+    {
+        File.WriteAllText(_dir.File("resumes.json"), "{ not json");
+        Assert.Empty(new ResumeStore(_dir.Path).All());
+    }
+
+    private void SavedByVersion1_8() =>
+        File.WriteAllText(_dir.File("resume.json"), """{ "fileName": "Dana Example.pdf", "savedUtc": "2026-11-01T10:00:00Z", "text": "C# developer" }""");
+
+    [Fact]
+    public void The_single_resume_of_an_older_version_is_the_first()
+    {
+        SavedByVersion1_8();
+        var store = new ResumeStore(_dir.Path);
+        var old = Assert.Single(store.All());
+        Assert.Equal(("Dana Example", "C# developer"), (old.Name, old.Text));
+        // Nothing changed yet, so the older version would still find it.
+        Assert.True(File.Exists(_dir.File("resume.json")));
+
+        store.Update(old.Id, "Backend", null, null);
+        store.Add("Full stack", "b.pdf", "two");
+        Assert.Equal(["Backend", "Full stack"], new ResumeStore(_dir.Path).All().Select(r => r.Name));
+        Assert.False(File.Exists(_dir.File("resume.json")));
+    }
+
+    [Fact]
+    public void Removing_the_resume_of_an_older_version_removes_it_for_good()
+    {
+        SavedByVersion1_8();
+        var store = new ResumeStore(_dir.Path);
+        store.Remove(store.All()[0].Id);
+        Assert.Empty(new ResumeStore(_dir.Path).All());
+        Assert.False(File.Exists(_dir.File("resume.json")));
     }
 
     private static MemoryStream Docx(params string[] paragraphs)

@@ -16,6 +16,9 @@ public class DatabaseSetupTests : IDisposable
 
     public void Dispose() => _dir.Dispose();
 
+    /// <summary>Job search and the postings (1.9): dropped in the order that keeps the foreign key happy.</summary>
+    private static readonly string[] TablesAddedAfter1_3 = ["FoundJobs", "WatchedCompanies", "SearchSettings", "JobPostings"];
+
     [Fact]
     public async Task Creates_a_new_database_with_the_default_settings()
     {
@@ -35,9 +38,16 @@ public class DatabaseSetupTests : IDisposable
         await using (var old = Open())
         {
             await old.Database.EnsureCreatedAsync();
+            // Without the tables later versions added (their migrations create them).
+            foreach (var table in TablesAddedAfter1_3)
+                await old.Database.ExecuteSqlRawAsync($"DROP TABLE \"{table}\"");
             old.Jobs.Add(new Job { Company = "Contoso", Role = "Backend Engineer", Status = JobStatus.Skipped });
             (await old.Settings.SingleAsync()).LeaveFrom = "07:30";
             await old.SaveChangesAsync();
+            // Nor the columns they added.
+            await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Jobs\" DROP COLUMN \"Resume\"");
+            await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Jobs\" DROP COLUMN \"RemindFrom\"");
+            await old.Database.ExecuteSqlRawAsync("ALTER TABLE \"Settings\" DROP COLUMN \"RemindAfterDays\"");
         }
 
         await using var db = Open();
@@ -48,7 +58,8 @@ public class DatabaseSetupTests : IDisposable
         var job = await db.Jobs.SingleAsync();
         Assert.Equal("Contoso", job.Company);
         Assert.Equal(JobStatus.Skipped, job.Status);
-        Assert.Equal("07:30", (await db.Settings.SingleAsync()).LeaveFrom);
+        var settings = await db.Settings.SingleAsync();
+        Assert.Equal(("07:30", 14), (settings.LeaveFrom, settings.RemindAfterDays));
     }
 
     [Fact]

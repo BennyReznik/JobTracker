@@ -4,6 +4,7 @@ backups/
 export/
 practice/
 release/
+evals-results/
 .claude/
 .git/
 .github/

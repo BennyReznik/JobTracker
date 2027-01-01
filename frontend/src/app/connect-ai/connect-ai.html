@@ -1,7 +1,7 @@
 <div class="backdrop" (click)="close.emit()">
-  <section class="dialog" (click)="$event.stopPropagation()">
+  <section class="dialog" (click)="$event.stopPropagation()" appModal (dismiss)="close.emit()" aria-labelledby="connect-title">
     <header>
-      <h2>Connect your AI</h2>
+      <h2 id="connect-title">Connect your AI</h2>
       <span class="spacer"></span>
       <button class="small" (click)="close.emit()" title="Close">✕</button>
     </header>

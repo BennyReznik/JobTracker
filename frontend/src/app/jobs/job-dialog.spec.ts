@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { JobDialog } from './job-dialog';
 import { Job } from './job.model';
 import { JobService } from './job.service';
-import { FakeJobService, job } from './testing';
+import { FakeJobService, job, resume } from './testing';
 
 describe('JobDialog', () => {
   let api: FakeJobService;
@@ -24,6 +24,70 @@ describe('JobDialog', () => {
     dialog.ngOnInit();
     return dialog;
   }
+
+  it('closes with the button at the top right, without saving', () => {
+    api = new FakeJobService();
+    TestBed.configureTestingModule({ imports: [JobDialog], providers: [{ provide: JobService, useValue: api }] });
+    const fixture = TestBed.createComponent(JobDialog);
+    fixture.componentRef.setInput('job', job({ company: 'Acme' }));
+    let closed = 0;
+    fixture.componentInstance.close.subscribe(() => closed++);
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('header button')!.click();
+
+    expect(closed).toBe(1);
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
+  describe('leaving with unsaved edits', () => {
+    const ask = vi.fn();
+    beforeEach(() => {
+      ask.mockReset();
+      vi.stubGlobal('confirm', ask);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('closes without a question when nothing changed', () => {
+      const dialog = open(job({ company: 'Acme', carMin: 20 }));
+      dialog.dismiss();
+      expect(ask).not.toHaveBeenCalled();
+      expect(events.closed).toBe(1);
+    });
+
+    it('asks first, and stays open with the edits when the answer is no', () => {
+      const dialog = open(job({ company: 'Acme' }));
+      dialog.form.notes = 'Call on Monday';
+      ask.mockReturnValueOnce(false);
+      dialog.dismiss();
+      expect(events.closed).toBe(0);
+      expect(dialog.form.notes).toBe('Call on Monday');
+
+      ask.mockReturnValueOnce(true);
+      dialog.dismiss();
+      expect(events.closed).toBe(1);
+    });
+
+    it('asks about a pasted posting too', () => {
+      const dialog = open();
+      dialog.postingText = 'We need C#.';
+      ask.mockReturnValue(false);
+      dialog.dismiss();
+      expect(events.closed).toBe(0);
+    });
+
+    it('asks only about what is still unsaved after a partly failed save', async () => {
+      const dialog = open();
+      dialog.form.company = 'Acme';
+      dialog.postingText = 'We need C#.';
+      api.savePosting.mockRejectedValueOnce(new Error('offline'));
+      await dialog.save();
+      dialog.postingText = '';
+      dialog.dismiss();
+      expect(ask).not.toHaveBeenCalled();
+      expect(events.closed).toBe(1);
+    });
+  });
 
   describe('saving', () => {
     it('trims text and sends empty fields as null', async () => {
@@ -100,6 +164,54 @@ describe('JobDialog', () => {
       }
       expect(api.remove).toHaveBeenCalledWith('Acme');
       expect(events.deleted).toEqual(['Acme']);
+      expect(events.closed).toBe(1);
+    });
+  });
+
+  describe('the resume sent', () => {
+    it('is picked from the saved ones and saved with the job', async () => {
+      const dialog = open(job({ company: 'Acme' }));
+      api.resumes = [resume('Backend'), resume('Full stack')];
+      dialog.ngOnInit();
+      await vi.waitFor(() => expect(dialog.resumes()).toEqual(['Backend', 'Full stack']));
+      dialog.form.resume = 'Full stack';
+      await dialog.save();
+      expect(api.saved[0].resume).toBe('Full stack');
+    });
+
+    it('is kept by a save when that resume was removed since', async () => {
+      const dialog = open(job({ company: 'Acme', resume: 'Old one' }));
+      await dialog.save();
+      expect(api.saved[0].resume).toBe('Old one');
+    });
+  });
+
+  describe('the posting', () => {
+    it('is loaded with the job, and saved only when it changed', async () => {
+      const dialog = open(job({ company: 'Acme' }));
+      api.posting = { ...api.posting, text: 'We need C#.' };
+      dialog.ngOnInit();
+      await vi.waitFor(() => expect(dialog.postingText).toBe('We need C#.'));
+      await dialog.save();
+      expect(api.savePosting).not.toHaveBeenCalled();
+
+      dialog.postingText = 'We need Go.';
+      await dialog.save();
+      expect(api.savePosting).toHaveBeenCalledWith('Acme', 'We need Go.');
+    });
+
+    it('is saved with a new job; failing that, the job is not added twice', async () => {
+      const dialog = open();
+      dialog.form.company = 'Acme';
+      dialog.postingText = ' We need C#. ';
+      api.savePosting.mockRejectedValueOnce(new Error('offline'));
+      await dialog.save();
+      expect(dialog.error()).toContain('The job was saved');
+      expect(events.closed).toBe(0);
+
+      await dialog.save();
+      expect(api.create).toHaveBeenCalledTimes(1);
+      expect(api.savePosting).toHaveBeenLastCalledWith('new', 'We need C#.');
       expect(events.closed).toBe(1);
     });
   });

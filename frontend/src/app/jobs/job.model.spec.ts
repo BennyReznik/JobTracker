@@ -1,11 +1,12 @@
 import { CLOSED_STATUSES, STATUSES, STATUS_SORT_ORDER, emptyJob, isActive } from './job.model';
 
 describe('job model', () => {
-  it('treats rejected, withdrawn and skipped as closed', () => {
+  it('treats rejected, withdrawn, skipped and no response as closed', () => {
     expect(isActive('applied')).toBe(true);
     expect(isActive('wishlist')).toBe(true);
     expect(isActive('interviewing')).toBe(true);
     expect(isActive('offer')).toBe(true);
+    expect(CLOSED_STATUSES).toContain('noResponse');
     for (const s of CLOSED_STATUSES) expect(isActive(s)).toBe(false);
   });
 

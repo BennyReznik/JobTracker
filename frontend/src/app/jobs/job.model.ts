@@ -5,7 +5,8 @@ export type JobStatus =
   | 'offer'
   | 'rejected'
   | 'withdrawn'
-  | 'skipped';
+  | 'skipped'
+  | 'noResponse';
 
 export interface StatusInfo {
   value: JobStatus;
@@ -21,15 +22,39 @@ export const STATUSES: StatusInfo[] = [
   { value: 'rejected', label: 'Rejected', color: 'var(--s-rej)' },
   { value: 'withdrawn', label: 'Withdrawn', color: 'var(--s-wish)' },
   { value: 'skipped', label: 'Skipped', color: 'var(--s-wish)' },
+  { value: 'noResponse', label: 'No response', color: 'var(--s-wish)' },
 ];
 
-/** Statuses that are finished: hidden by the "Active" filter. Skipped = decided not to apply (reason in notes). */
-export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', 'skipped'];
+/** Statuses that are finished: in the "Closed" group. Skipped = decided not to apply (reason in notes). No response = applied long ago, no answer expected. */
+export const CLOSED_STATUSES: readonly JobStatus[] = ['rejected', 'withdrawn', 'skipped', 'noResponse'];
 
 export const isActive = (s: JobStatus): boolean => !CLOSED_STATUSES.includes(s);
 
-/** Status tiles: everything, only active applications, or one status. */
-export type JobFilter = 'all' | 'active' | JobStatus;
+/** The tracker's groups; each job is in exactly one (see groupOf in job-display.ts). */
+export type JobGroup = 'needsYou' | 'inProgress' | 'saved' | 'closed';
+
+export const GROUPS: { value: JobGroup; label: string; about: string }[] = [
+  { value: 'needsYou', label: 'Needs you', about: 'No response for a while, a next step that is due, or an offer' },
+  { value: 'inProgress', label: 'In progress', about: 'Your other applications and interviews' },
+  { value: 'saved', label: 'Saved', about: 'On the wishlist, to apply later' },
+  { value: 'closed', label: 'Closed', about: 'Rejected, withdrawn, skipped or no response' },
+];
+
+/** A reminded job this many days old gets the question whether to close it as No response. */
+export const LONG_AGO_DAYS = 30;
+
+/** The choices for when to remind about jobs without a response, in days; 0 is never. */
+export const REMIND_CHOICES: { days: number; label: string }[] = [
+  { days: 0, label: 'Never' },
+  { days: 5, label: '5 days' },
+  { days: 7, label: '1 week' },
+  { days: 10, label: '10 days' },
+  { days: 14, label: '2 weeks' },
+  { days: 21, label: '3 weeks' },
+  { days: 30, label: '30 days' },
+  { days: 45, label: '45 days' },
+  { days: 60, label: '60 days' },
+];
 
 /** List order. Jobs without an apply date always go last when sorting by date. */
 export type JobSort = 'updated' | 'applied-desc' | 'applied-asc' | 'status';
@@ -43,7 +68,7 @@ export const SORTS: { value: JobSort; label: string }[] = [
 
 /** Order for the "Status" sort: furthest along first, rejected at the bottom. */
 export const STATUS_SORT_ORDER: readonly JobStatus[] = [
-  'offer', 'interviewing', 'applied', 'wishlist', 'withdrawn', 'rejected', 'skipped',
+  'offer', 'interviewing', 'applied', 'wishlist', 'noResponse', 'withdrawn', 'rejected', 'skipped',
 ];
 
 /** What the form edits and the API accepts. */
@@ -63,17 +88,29 @@ export interface JobInput {
   transitMin: number | null;
   transitMax: number | null;
   transitNote: string | null;
+  /** The name of the resume the user sent. */
+  resume: string | null;
 }
 
 /** What the API returns. */
 export interface Job extends JobInput {
   id: string;
   updatedUtc: string;
+  /** "Remind me later" was clicked on this day (yyyy-mm-dd). */
+  remindFrom?: string | null;
+}
+
+/** The part of a job that can be edited. */
+export function toInput(job: Job): JobInput {
+  const { id: _id, updatedUtc: _u, remindFrom: _r, ...input } = job;
+  return input;
 }
 
 export interface Settings {
   leaveFrom: string; // HH:mm
   leaveTo: string; // HH:mm
+  /** Remind about jobs applied to this many days ago without a response; 0 for never. */
+  remindAfterDays: number;
 }
 
 export function emptyJob(): JobInput {
@@ -93,16 +130,19 @@ export function emptyJob(): JobInput {
     transitMin: null,
     transitMax: null,
     transitNote: null,
+    resume: null,
   };
 }
 
-/** The resume AI apps read to judge fit and draft cover letters (only its text is kept). */
+/** A resume, for the match percentage and for AI apps to judge fit and draft cover letters (only its text is kept). */
 export interface Resume {
-  hasResume: boolean;
-  fileName?: string;
-  savedUtc?: string;
-  words?: number;
-  text?: string;
+  id: string;
+  /** What the user calls it, e.g. "Backend"; jobs remember the resume sent by it. */
+  name: string;
+  fileName: string;
+  savedUtc: string;
+  words: number;
+  text: string;
 }
 
 /**

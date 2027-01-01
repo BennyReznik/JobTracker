@@ -29,6 +29,14 @@ describe('Chat', () => {
 
   beforeEach(() => localStorage.clear());
 
+  it('puts text it is given in the message box', async () => {
+    const fixture = setUp([claude]);
+    fixture.componentRef.setInput('prefill', { text: 'Check the fit of this job: Acme' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.draft).toBe('Check the fit of this job: Acme');
+  });
+
   it('streams the reply and continues the same conversation', async () => {
     const chat = await open();
     reply({ type: 'text', value: 'Good ' }, { type: 'text', value: 'fit.' }, { type: 'done', sessionId: 's-1' });

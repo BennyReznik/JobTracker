@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AppInfo, Job, JobInput, Resume, Settings, Update } from './job.model';
+import { JobMatches, JobPosting } from './match';
 
 @Injectable({ providedIn: 'root' })
 export class JobService {
@@ -28,6 +29,30 @@ export class JobService {
     return firstValueFrom(this.http.delete<void>(`/api/jobs/${id}`));
   }
 
+  /** How well the tracked jobs match the resume. */
+  getMatches(): Promise<JobMatches> {
+    return firstValueFrom(this.http.get<JobMatches>('/api/jobs/matches'));
+  }
+
+  getPosting(id: string): Promise<JobPosting> {
+    return firstValueFrom(this.http.get<JobPosting>(`/api/jobs/${id}/posting`));
+  }
+
+  /** Keeps the posting's text for the match; empty removes it. */
+  savePosting(id: string, text: string): Promise<JobPosting> {
+    return firstValueFrom(this.http.put<JobPosting>(`/api/jobs/${id}/posting`, { text }));
+  }
+
+  /** Counts the days without a response from today for these jobs; gives today's date. */
+  remindLater(ids: string[]): Promise<string> {
+    return firstValueFrom(this.http.post<{ remindFrom: string }>('/api/jobs/remind-later', { ids })).then((r) => r.remindFrom);
+  }
+
+  /** Closes these jobs as No response, except any that isn't on Applied anymore; gives the jobs as they are now. */
+  closeNoResponse(ids: string[]): Promise<Job[]> {
+    return firstValueFrom(this.http.post<Job[]>('/api/jobs/no-response', { ids }));
+  }
+
   getSettings(): Promise<Settings> {
     return firstValueFrom(this.http.get<Settings>('/api/settings'));
   }
@@ -51,28 +76,37 @@ export class JobService {
     return firstValueFrom(this.http.get<{ connected: boolean; sinceUtc?: string | null }>('/api/ai/status'));
   }
 
-  getResume(): Promise<Resume> {
-    return firstValueFrom(this.http.get<Resume>('/api/resume'));
+  getResumes(): Promise<Resume[]> {
+    return firstValueFrom(this.http.get<Resume[]>('/api/resumes'));
   }
 
-  /** Sends a .pdf, .docx, .txt or .md file; the server keeps only its text. */
-  uploadResume(file: File): Promise<Resume> {
+  /** Sends a .pdf, .docx, .txt or .md file; the server keeps only its text. `replace`: the resume it's the new file of. */
+  uploadResume(file: File, replace?: string): Promise<Resume> {
     const body = new FormData();
     body.append('file', file, file.name);
-    return firstValueFrom(this.http.post<Resume>('/api/resume/upload', body));
+    return firstValueFrom(this.http.post<Resume>('/api/resumes/upload', body, { params: replace ? { replace } : {} }));
   }
 
-  saveResumeText(text: string, fileName: string | null): Promise<Resume> {
-    return firstValueFrom(this.http.put<Resume>('/api/resume', { text, fileName }));
+  addResume(name: string, text: string): Promise<Resume> {
+    return firstValueFrom(this.http.post<Resume>('/api/resumes', { name, text }));
   }
 
-  deleteResume(): Promise<void> {
-    return firstValueFrom(this.http.delete<void>('/api/resume'));
+  updateResume(id: string, name: string, text: string): Promise<Resume> {
+    return firstValueFrom(this.http.put<Resume>(`/api/resumes/${id}`, { name, text }));
+  }
+
+  deleteResume(id: string): Promise<void> {
+    return firstValueFrom(this.http.delete<void>(`/api/resumes/${id}`));
   }
 
   /** A newer release on GitHub (the downloaded program asks once per start), or null. */
   getAppInfo(): Promise<AppInfo> {
     return firstValueFrom(this.http.get<AppInfo>('/api/app'));
+  }
+
+  /** How many found jobs wait in "Found" (see search/found.ts). */
+  getFoundCount(): Promise<number> {
+    return firstValueFrom(this.http.get<{ count: number }>('/api/search/found/count')).then((r) => r.count);
   }
 
   getUpdate(): Promise<Update | null> {

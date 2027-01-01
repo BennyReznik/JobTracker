@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\JobTracker.Api\JobTracker.Api.csproj" />
+    <ProjectReference Include="..\JobTracker.Evals\JobTracker.Evals.csproj" />
   </ItemGroup>
 
 </Project>

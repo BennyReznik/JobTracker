@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
+import { Modal } from '../modal';
 
 interface ConnectInfo {
   inContainer: boolean;
@@ -156,7 +157,7 @@ export const AGENTS: Agent[] = [
 
 @Component({
   selector: 'app-connect-ai',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   templateUrl: './connect-ai.html',
   styleUrl: './connect-ai.css',
 })

@@ -1,7 +1,17 @@
 <header class="top">
   <h1>Job Search Tracker</h1>
+  <nav class="pages" aria-label="Pages">
+    <button [class.active]="page() === 'board'" [attr.aria-current]="page() === 'board' ? 'page' : null" (click)="show('board')" title="All jobs on the websites you chose">
+      Job board @if (foundCount()) { <span class="page-count">{{ foundCount() }}</span> }
+    </button>
+    <button [class.active]="page() === 'tracker'" [attr.aria-current]="page() === 'tracker' ? 'page' : null" (click)="show('tracker')" title="The jobs you saved, applied to or skipped">
+      Tracker @if (jobs().length) { <span class="page-count">{{ jobs().length }}</span> }
+    </button>
+  </nav>
   <div class="top-actions">
-    <button (click)="refresh()" title="Show the latest changes">↻ Refresh</button>
+    @if (page() === 'tracker') {
+      <button (click)="refresh()" title="Show the latest changes">↻ Refresh</button>
+    }
     <button (click)="profileOpen.set(true)" title="About you and your resume, for the AI">👤 Your profile</button>
     <span class="hint-anchor">
       <button
@@ -28,12 +38,19 @@
     @if (standalone()) {
       <button (click)="settingsOpen.set(true)" title="Where updates go, and where your data is kept">⚙ Settings</button>
     }
-    <button class="primary" (click)="openNew()">+ Add job</button>
+    @if (page() === 'tracker') {
+      <button class="primary" (click)="openNew()">+ Add job</button>
+    }
   </div>
 </header>
 
 @if (chatOpen()) {
-  <app-chat (close)="chatOpen.set(false)" (jobsChanged)="refresh()" (useOtherApp)="chatOpen.set(false); openConnect()" />
+  <app-chat
+    [prefill]="chatPrefill()"
+    (close)="chatOpen.set(false)"
+    (jobsChanged)="refresh()"
+    (useOtherApp)="chatOpen.set(false); openConnect()"
+  />
 }
 
 @if (connectOpen()) {
@@ -41,14 +58,14 @@
 }
 
 @if (profileOpen()) {
-  <app-profile (close)="profileOpen.set(false)" />
+  <app-profile (close)="profileClosed()" />
 }
 
 @if (settingsOpen()) {
   <app-update-settings (close)="settingsOpen.set(false)" />
 }
 
-<main>
+<main [class.with-chat]="chatOpen()">
   @if (stopped() && !updating()) {
     <div class="error" role="alert">Job Tracker has stopped. Start it again to keep working; this page reconnects by itself.</div>
   }
@@ -65,112 +82,54 @@
     <app-update-bar [update]="u" (later)="updateLater()" (openSettings)="settingsOpen.set(true)" (updating)="updating.set($event)" />
   }
 
-  <section class="stats">
-    <button class="stat" [class.active]="filter() === 'all'" (click)="setFilter('all')">
-      <strong>{{ counts()['all'] }}</strong><span>All</span>
-    </button>
-    <button
-      class="stat"
-      [class.active]="filter() === 'active'"
-      title="Everything except Rejected, Withdrawn and Skipped"
-      (click)="setFilter('active')"
-    >
-      <strong>{{ counts()['active'] }}</strong><span>Active</span>
-    </button>
-    @for (s of statuses; track s.value) {
-      <button
-        class="stat"
-        [class.active]="filter() === s.value"
-        [style.--c]="s.color"
-        (click)="setFilter(s.value)"
-      >
-        <strong>{{ counts()[s.value] }}</strong><span>{{ s.label }}</span>
-      </button>
-    }
-  </section>
-
-  <section class="toolbar">
-    <input
-      type="search"
-      placeholder="Search company, role, location, notes…"
-      [ngModel]="search()"
-      (ngModelChange)="search.set($event)"
-    />
-    <label class="sort">
-      <span>Sort</span>
-      <select [ngModel]="sort()" (ngModelChange)="setSort($event)">
-        @for (s of sorts; track s.value) {
-          <option [value]="s.value">{{ s.label }}</option>
-        }
-      </select>
-    </label>
-    <div class="leave">
-      <span>Leave home</span>
-      <input type="time" [ngModel]="leaveFrom()" (ngModelChange)="leaveFrom.set($event)" (change)="saveLeaveWindow()" />
-      <span>–</span>
-      <input type="time" [ngModel]="leaveTo()" (ngModelChange)="leaveTo.set($event)" (change)="saveLeaveWindow()" />
+  @if (page() === 'board' && followUpCount()) {
+    <div class="update remind" role="status">
+      <span>
+        🔔 {{ followUpCount() }} {{ followUpCount() === 1 ? 'application has' : 'applications have' }} had no response for {{ remindAfter() }} days or more.
+      </span>
+      <button (click)="showFollowUp()">Show {{ followUpCount() === 1 ? 'it' : 'them' }}</button>
     </div>
-  </section>
-
-  @if (loading()) {
-    <p class="empty">Loading…</p>
-  } @else if (visible().length === 0) {
-    <p class="empty">No jobs to show.</p>
   }
 
-  <section class="list">
-    @for (j of visible(); track j.id) {
-      <article class="card" (click)="openEdit(j)">
-        <div class="row">
-          <div>
-            <h2>{{ j.company }}</h2>
-            <div class="role">{{ j.role }}</div>
-          </div>
-          <span class="badge" [style.--c]="statusInfo(j.status).color">{{ statusInfo(j.status).label }}</span>
-        </div>
-
-        @if (j.location) {
-          <div class="meta">📍 {{ j.location }}</div>
-        }
-
-        @if (duration(j.carMin, j.carMax); as d) {
-          <div class="meta" [title]="j.carNote ?? ''">
-            🚗 {{ d }} · arrive {{ arrival(j.carMin, j.carMax) }}
-          </div>
-        }
-        @if (duration(j.transitMin, j.transitMax); as d) {
-          <div class="meta" [title]="j.transitNote ?? ''">
-            🚆 {{ d }} · arrive {{ arrival(j.transitMin, j.transitMax) }}
-          </div>
-        }
-
-        <div class="meta dim">
-          @if (j.applied) { Applied {{ j.applied }} } @else { Date applied not set }
-        </div>
-
-        @if (j.nextStep || j.nextDate) {
-          <div class="next" [class.overdue]="dueState(j) === 'overdue'" [class.soon]="dueState(j) === 'soon'">
-            Next: {{ j.nextStep }} @if (j.nextDate) { <span>({{ j.nextDate }})</span> }
-          </div>
-        }
-
-        @if (j.notes) {
-          <p class="notes">{{ j.notes }}</p>
-        }
-
-        @if (j.url) {
-          <a [href]="j.url" target="_blank" rel="noopener" (click)="$event.stopPropagation()">Open posting ↗</a>
-        }
-      </article>
-    }
-  </section>
+  @if (page() === 'board') {
+    <app-board
+      (jobsChanged)="refresh()"
+      (countChanged)="foundCount.set($event)"
+      (checkFit)="checkFit($event)"
+      (openProfile)="profileOpen.set(true)"
+      (openInTracker)="showInTracker($event)"
+    />
+  } @else {
+    <app-tracker
+      [jobs]="jobs()"
+      [loading]="loading()"
+      [matches]="matches()"
+      [reading]="reading()"
+      [followUp]="followUp()"
+      [longAgo]="longAgo()"
+      [closing]="closing()"
+      [today]="today()"
+      [remindAfter]="remindAfter()"
+      [remindChoices]="remindChoices()"
+      [leaveFrom]="leaveFrom()"
+      [leaveTo]="leaveTo()"
+      [target]="trackerTarget()"
+      (changed)="showSaved($event)"
+      (edit)="openEdit($event)"
+      (remindLater)="remindLater($event)"
+      (closeLongAgo)="closeNoResponse()"
+      (keepWaiting)="keepWaiting()"
+      (remindAfterChange)="setRemindAfter($event)"
+      (leaveChange)="setLeaveWindow($event)"
+    />
+  }
 </main>
 
 @if (dialogOpen()) {
   <app-job-dialog
     [job]="editing()"
     (close)="closeDialog()"
-    (saved)="showSaved($event)"
+    (saved)="jobSaved($event)"
     (changedElsewhere)="showSaved($event)"
     (deleted)="removeFromList($event)"
     (openChat)="closeDialog(); chatOpen.set(true)"

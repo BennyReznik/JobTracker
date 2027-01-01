@@ -1,0 +1,49 @@
+.bad { color: var(--danger); }
+.spacer { flex: 1; }
+.start { max-width: 460px; margin: 40px auto; }
+.start h2 { color: var(--text); font-size: 19px; margin: 0 0 6px; }
+
+.filter { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.filter > label, .field { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--muted); }
+.filter > label input, .filter select { width: 100%; color: var(--text); font-size: 14px; }
+/* Several companies: looks like the drop-downs next to it, and opens a list of checkboxes. */
+.pick { position: relative; color: var(--text); font-size: 14px; }
+.pick summary {
+  display: flex; align-items: center; gap: 6px; padding: 8px 10px; cursor: pointer; list-style: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+}
+.pick summary::-webkit-details-marker { display: none; }
+.pick summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick summary::after { content: ""; width: 6px; height: 6px; margin: -3px 2px 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.options {
+  position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 260px;
+  max-height: 320px; overflow: auto; padding: 8px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+.options label { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer; }
+.options label:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.options input { width: auto; margin: 0; flex: none; }
+.options button { width: 100%; margin-bottom: 4px; }
+.summary { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.resume {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px;
+  padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.description { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; }
+
+/* "Did you apply?" and what just happened: always in sight, also after coming back from the company's site. */
+.tray {
+  position: fixed; left: 50%; bottom: 16px; translate: -50% 0; z-index: 20;
+  display: grid; gap: 8px; width: min(640px, calc(100vw - 24px));
+}
+.ask {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+.ask span { flex: 1 1 240px; }
+
+@media (max-width: 900px) {
+  .filter { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

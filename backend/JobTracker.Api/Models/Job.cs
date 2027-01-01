@@ -8,7 +8,9 @@ public enum JobStatus
     Offer,
     Rejected,
     Withdrawn,
-    Skipped
+    Skipped,
+    /// <summary>Applied long ago and no answer is expected anymore: closed, like Rejected.</summary>
+    NoResponse
 }
 
 public class Job
@@ -22,6 +24,15 @@ public class Job
     public DateOnly? NextDate { get; set; }
     public string? Url { get; set; }
     public string? Notes { get; set; }
+
+    /// <summary>The name of the resume the user sent (Profile/ResumeStore). Kept when that resume is removed later.</summary>
+    public string? Resume { get; set; }
+
+    /// <summary>
+    /// "Remind me later" on a job without a response: the reminder counts its days from here instead of from the
+    /// applied date. Set only by that button, so editing the job (here or by the AI) keeps it.
+    /// </summary>
+    public DateOnly? RemindFrom { get; set; }
 
     // Commute (from home), in minutes
     public string? Location { get; set; }
@@ -51,7 +62,8 @@ public record JobInput(
     string? CarNote,
     int? TransitMin,
     int? TransitMax,
-    string? TransitNote);
+    string? TransitNote,
+    string? Resume = null);
 
 /// <summary>Single-row table with app-wide settings.</summary>
 public class AppSettings
@@ -59,6 +71,11 @@ public class AppSettings
     public int Id { get; set; } = 1;
     public string LeaveFrom { get; set; } = "08:00";
     public string LeaveTo { get; set; } = "09:00";
+    /// <summary>Remind about jobs applied to this many days ago without a response; 0 for never.</summary>
+    public int RemindAfterDays { get; set; } = 14;
 }
 
-public record SettingsInput(string LeaveFrom, string LeaveTo);
+/// <param name="RemindAfterDays">Left out: stays as it is.</param>
+public record SettingsInput(string LeaveFrom, string LeaveTo, int? RemindAfterDays = null);
+
+public record JobIdsInput(Guid[]? Ids);

@@ -1,15 +1,49 @@
-import { Job, JobFilter, JobSort, JobStatus, STATUS_SORT_ORDER, isActive } from './job.model';
+import { Job, JobGroup, JobSort, JobStatus, STATUS_SORT_ORDER, isActive } from './job.model';
 
 /** How the job list shows and orders jobs. Plain functions, so they're easy to test. */
 
-/** The jobs that match the status tile and the search text (company, role, location, notes; case ignored). */
-export function filterJobs(jobs: Job[], filter: JobFilter, search: string): Job[] {
+/**
+ * How many days ago the user applied, when it's time for a reminder that no response came: the job is still "applied",
+ * and `remindAfter` days have passed since then, or since "Remind me later". Null when there's nothing to remind about:
+ * also with reminders off (0), without an applied date, or while a next step is still planned.
+ */
+export function daysWithoutResponse(job: Job, remindAfter: number, today = new Date()): number | null {
+  if (remindAfter <= 0 || job.status !== 'applied' || !job.applied) return null;
+  if (job.nextDate && daysSince(job.nextDate, today) <= 0) return null;
+  const from = job.remindFrom && job.remindFrom > job.applied ? job.remindFrom : job.applied;
+  return daysSince(from, today) >= remindAfter ? daysSince(job.applied, today) : null;
+}
+
+/** Whole days from a yyyy-mm-dd date until today; negative for a date to come. */
+function daysSince(date: string, today: Date): number {
+  const start = new Date(today);
+  start.setHours(0, 0, 0, 0);
+  return Math.round((start.getTime() - new Date(date + 'T00:00:00').getTime()) / 86400000);
+}
+
+/** How many days a job has waited for a response: it's still on Applied. Null for the others, or without an applied date. */
+export function waitingDays(job: Job, today = new Date()): number | null {
+  return job.status === 'applied' && job.applied ? Math.max(0, daysSince(job.applied, today)) : null;
+}
+
+/** The one group a job is in. `followUp`: the jobs to remind about, by id. */
+export function groupOf(job: Job, followUp: Record<string, number>, today = new Date()): JobGroup {
+  if (!isActive(job.status)) return 'closed';
+  if (job.id in followUp || job.status === 'offer' || dueState(job.nextDate, today)) return 'needsYou';
+  return job.status === 'wishlist' ? 'saved' : 'inProgress';
+}
+
+export function groupJobs(jobs: Job[], followUp: Record<string, number>, today = new Date()): Record<JobGroup, Job[]> {
+  const result: Record<JobGroup, Job[]> = { needsYou: [], inProgress: [], saved: [], closed: [] };
+  for (const j of jobs) result[groupOf(j, followUp, today)].push(j);
+  return result;
+}
+
+/** The jobs with the search text in the company, role, location or notes; case ignored. */
+export function filterJobs(jobs: Job[], search: string): Job[] {
   const q = search.trim().toLowerCase();
-  return jobs.filter((j) => {
-    if (filter === 'active' ? !isActive(j.status) : filter !== 'all' && j.status !== filter) return false;
-    if (!q) return true;
-    return [j.company, j.role, j.location, j.notes].filter(Boolean).some((v) => v!.toLowerCase().includes(q));
-  });
+  if (!q) return jobs;
+  return jobs.filter((j) => [j.company, j.role, j.location, j.notes].some((v) => v?.toLowerCase().includes(q)));
 }
 
 /** 'updated' keeps the API order (most recently updated first). */
@@ -47,10 +81,7 @@ export function duration(min: number | null, max: number | null): string | null 
 /** A next-step date in the past is overdue; one within 3 days is soon. */
 export function dueState(nextDate: string | null, today = new Date()): 'overdue' | 'soon' | null {
   if (!nextDate) return null;
-  const start = new Date(today);
-  start.setHours(0, 0, 0, 0);
-  const due = new Date(nextDate + 'T00:00:00');
-  const days = Math.round((due.getTime() - start.getTime()) / 86400000);
+  const days = -daysSince(nextDate, today);
   if (days < 0) return 'overdue';
   if (days <= 3) return 'soon';
   return null;

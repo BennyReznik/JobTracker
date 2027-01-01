@@ -1,6 +1,10 @@
-<div class="backdrop" (click)="close.emit()">
-  <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm">
-    <h2>{{ editing() ? 'Edit job' : 'Add job' }}</h2>
+<div class="backdrop" (click)="dismiss()">
+  <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm" appModal (dismiss)="dismiss()" aria-labelledby="job-title">
+    <header>
+      <h2 id="job-title">{{ editing() ? 'Edit job' : 'Add job' }}</h2>
+      <span class="spacer"></span>
+      <button type="button" class="small" (click)="dismiss()" title="Close" aria-label="Close">✕</button>
+    </header>
 
     @if (!editing()) {
       <div class="ai-tip">
@@ -9,8 +13,22 @@
           <strong>Let your AI fill this in.</strong>
           Paste the job link or description in the chat and it adds the job here, with the fit, the commute and the key
           requirements.
-          <button type="button" class="link" (click)="openChat.emit()">Open the chat</button>
+          <button type="button" class="link" (click)="leaveForChat()">Open the chat</button>
         </p>
+      </div>
+    }
+
+    @if (posting(); as p) {
+      <div class="match">
+        <app-match-view [match]="p.match">
+          @if (p.linkFailed) {
+            No match percentage: the link doesn't show the posting. Paste its text below.
+          } @else if (editing()?.url && editing()?.status !== 'skipped') {
+            No match percentage yet: the posting is read from its link within a minute.
+          } @else {
+            No match percentage: paste the posting's text below to see it.
+          }
+        </app-match-view>
       </div>
     }
 
@@ -27,6 +45,20 @@
       </label>
       <label>Date applied <input type="date" name="applied" [(ngModel)]="form.applied" /></label>
 
+      @if (resumes().length || form.resume) {
+        <label class="wide">Resume sent
+          <select name="resume" [(ngModel)]="form.resume">
+            <option [ngValue]="null">Not set</option>
+            @for (r of resumes(); track r) {
+              <option [ngValue]="r">{{ r }}</option>
+            }
+            @if (form.resume && !resumes().includes(form.resume)) {
+              <option [ngValue]="form.resume">{{ form.resume }} (no longer saved)</option>
+            }
+          </select>
+        </label>
+      }
+
       <label>Next step <input name="nextStep" [(ngModel)]="form.nextStep" /></label>
       <label>Next step date <input type="date" name="nextDate" [(ngModel)]="form.nextDate" /></label>
 
@@ -42,6 +74,9 @@
       <label class="wide">Transit note <input name="transitNote" [(ngModel)]="form.transitNote" /></label>
 
       <label class="wide">Notes <textarea rows="4" name="notes" [(ngModel)]="form.notes"></textarea></label>
+      <label class="wide">Posting text
+        <textarea rows="4" name="posting" [(ngModel)]="postingText" placeholder="The whole job posting, for the match with your resume. Read from the link when possible."></textarea>
+      </label>
     </div>
 
     @if (error()) {

@@ -156,6 +156,57 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task When_to_remind_about_jobs_without_a_response_is_a_setting()
+    {
+        async Task<int> Days() => (int)(await _http.GetFromJsonAsync<JsonObject>("/api/settings"))!["remindAfterDays"]!;
+        Task<HttpResponseMessage> Save(object settings) => _http.PutAsJsonAsync("/api/settings", settings);
+
+        Assert.Equal(14, await Days());
+        (await Save(new { leaveFrom = "08:00", leaveTo = "09:00", remindAfterDays = 0 })).EnsureSuccessStatusCode();
+        Assert.Equal(0, await Days());
+        (await Save(new { leaveFrom = "08:00", leaveTo = "09:00", remindAfterDays = 21 })).EnsureSuccessStatusCode();
+        (await Save(new { leaveFrom = "07:00", leaveTo = "09:00" })).EnsureSuccessStatusCode();
+        Assert.Equal(21, await Days());   // left out: kept
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(new { leaveFrom = "08:00", leaveTo = "09:00", remindAfterDays = -1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Remind_me_later_is_kept_when_the_job_is_edited()
+    {
+        async Task<JsonObject> Add() => (await (await _http.PostAsJsonAsync("/api/jobs", NewJob())).Content.ReadFromJsonAsync<JsonObject>())!;
+        var (job, other) = (await Add(), await Add());
+        var id = (string)job["id"]!;
+
+        (await _http.PostAsJsonAsync("/api/jobs/remind-later", new { ids = new[] { id } })).EnsureSuccessStatusCode();
+
+        var later = (await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!;
+        Assert.NotNull(later["remindFrom"]);
+        Assert.Equal((string?)job["updatedUtc"]!.ToString().TrimEnd('Z'), later["updatedUtc"]!.ToString().TrimEnd('Z'));
+        Assert.Null((await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{other["id"]}"))!["remindFrom"]);
+
+        await _http.PutAsJsonAsync($"/api/jobs/{id}", NewJob());
+        await CallTool("update_job", new { id, notesAppend = "Still waiting." });
+        Assert.Equal((string?)later["remindFrom"], (string?)(await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!["remindFrom"]);
+    }
+
+    [Fact]
+    public async Task Jobs_without_a_response_are_closed_together_but_not_one_that_was_answered()
+    {
+        async Task<string> Add(string status) =>
+            (string)(await (await _http.PostAsJsonAsync("/api/jobs", NewJob(status: status))).Content.ReadFromJsonAsync<JsonObject>())!["id"]!;
+        async Task<string?> Status(string id) => (string?)(await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{id}"))!["status"];
+        var (waiting, answered, other) = (await Add("applied"), await Add("interviewing"), await Add("applied"));
+
+        var closed = await _http.PostAsJsonAsync("/api/jobs/no-response", new { ids = new[] { waiting, answered } });
+
+        closed.EnsureSuccessStatusCode();
+        Assert.Equal(2, (await closed.Content.ReadFromJsonAsync<JsonArray>())!.Count);
+        Assert.Equal("noResponse", await Status(waiting));
+        Assert.Equal("interviewing", await Status(answered));
+        Assert.Equal("applied", await Status(other));
+    }
+
+    [Fact]
     public async Task Profile_round_trip()
     {
         await _http.PutAsJsonAsync("/api/profile", new { profile = "  I live in Springfield.  " });
@@ -163,40 +214,65 @@ public class ApiTests : IAsyncLifetime
         Assert.Equal("I live in Springfield.", (string?)profile!["profile"]);
     }
 
-    [Fact]
-    public async Task Resume_upload_paste_and_remove()
-    {
-        Assert.False((bool)(await _http.GetFromJsonAsync<JsonObject>("/api/resume"))!["hasResume"]!);
+    private async Task<JsonArray> Resumes() => (await _http.GetFromJsonAsync<JsonArray>("/api/resumes"))!;
 
-        using var form = new MultipartFormDataContent();
-        var file = new ByteArrayContent(Encoding.UTF8.GetBytes("Dana Example\nSenior Backend Engineer\nC# .NET AWS"));
-        file.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
-        form.Add(file, "file", "resume.txt");
-        var uploaded = await _http.PostAsync("/api/resume/upload", form);
+    private Task<HttpResponseMessage> Upload(string fileName, byte[] content, string query = "") =>
+        _http.PostAsync("/api/resumes/upload" + query, new MultipartFormDataContent { { new ByteArrayContent(content), "file", fileName } });
+
+    [Fact]
+    public async Task Resumes_are_uploaded_pasted_changed_and_removed()
+    {
+        Assert.Empty(await Resumes());
+
+        var uploaded = await Upload("Backend.txt", Encoding.UTF8.GetBytes("Dana Example\nSenior Backend Engineer\nC# .NET AWS"));
         Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
         var resume = (await uploaded.Content.ReadFromJsonAsync<JsonObject>())!;
-        Assert.Equal("resume.txt", (string?)resume["fileName"]);
+        Assert.Equal("Backend", (string?)resume["name"]);
         Assert.Equal(8, (int)resume["words"]!);
+        var id = (string?)resume["id"];
 
-        // Pasted text without a file name is labelled as such; the page sends the current name when editing.
-        var pasted = await _http.PutAsJsonAsync("/api/resume", new { text = "Pasted resume text" });
-        Assert.Equal("Pasted text", (string?)(await pasted.Content.ReadFromJsonAsync<JsonObject>())!["fileName"]);
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Full stack", text = "Pasted resume text" });
+        Assert.Equal(["Backend.txt", "Pasted text"], (await Resumes()).Select(r => (string?)r!["fileName"]));
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync("/api/resume")).StatusCode);
-        Assert.False((bool)(await _http.GetFromJsonAsync<JsonObject>("/api/resume"))!["hasResume"]!);
+        // A new file keeps the name.
+        Assert.Equal(HttpStatusCode.OK, (await Upload("v2.txt", Encoding.UTF8.GetBytes("Newer"), $"?replace={id}")).StatusCode);
+        Assert.Equal(("Backend", "v2.txt", "Newer"), (await Resumes())[0] is { } r ? ((string?)r["name"], (string?)r["fileName"], (string?)r["text"]) : default);
+        Assert.Equal(HttpStatusCode.NotFound, (await Upload("v3.txt", [65], $"?replace={Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.PutAsJsonAsync($"/api/resumes/{Guid.NewGuid()}", new { name = "x" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _http.DeleteAsync($"/api/resumes/{id}")).StatusCode);
+        Assert.Equal(["Full stack"], (await Resumes()).Select(r => (string?)r!["name"]));
     }
 
     [Fact]
     public async Task Bad_resumes_get_a_readable_message()
     {
-        var empty = await _http.PutAsJsonAsync("/api/resume", new { text = "   " });
-        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        async Task Refused(HttpResponseMessage response, string why)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains(why, (string?)(await response.Content.ReadFromJsonAsync<JsonObject>())!["detail"]);
+        }
+        await Refused(await _http.PostAsJsonAsync("/api/resumes", new { name = "Backend", text = "   " }), "No text");
+        await Refused(await Upload("resume.doc", [1, 2, 3]), ".docx");
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Backend", text = "C#" });
+        await Refused(await _http.PostAsJsonAsync("/api/resumes", new { name = "backend", text = "Go" }), "already a resume called");
+    }
 
-        using var form = new MultipartFormDataContent();
-        form.Add(new ByteArrayContent([1, 2, 3]), "file", "resume.doc");
-        var old = await _http.PostAsync("/api/resume/upload", form);
-        Assert.Equal(HttpStatusCode.BadRequest, old.StatusCode);
-        Assert.Contains(".docx", (string?)(await old.Content.ReadFromJsonAsync<JsonObject>())!["detail"]);
+    [Fact]
+    public async Task A_job_remembers_the_resume_sent_through_a_new_name_and_after_it_is_removed()
+    {
+        var resume = (await (await _http.PostAsJsonAsync("/api/resumes", new { name = "Backend", text = "C#" })).Content.ReadFromJsonAsync<JsonObject>())!;
+        var job = (await (await _http.PostAsJsonAsync("/api/jobs", new { company = "Acme", role = "Dev", status = "applied", resume = "Backend" })).Content.ReadFromJsonAsync<JsonObject>())!;
+        async Task<JsonObject> Job() => (await _http.GetFromJsonAsync<JsonObject>($"/api/jobs/{job["id"]}"))!;
+
+        await _http.PutAsJsonAsync($"/api/resumes/{resume["id"]}", new { name = "Platform" });
+        Assert.Equal("Platform", (string?)(await Job())["resume"]);
+        Assert.Equal("C#", (string?)(await Resumes())[0]!["text"]);
+        // The list keeps its order.
+        Assert.Equal(((string)job["updatedUtc"]!).TrimEnd('Z'), ((string)(await Job())["updatedUtc"]!).TrimEnd('Z'));
+
+        await _http.DeleteAsync($"/api/resumes/{resume["id"]}");
+        Assert.Equal("Platform", (string?)(await Job())["resume"]);
     }
 
     [Fact]
@@ -252,7 +328,11 @@ public class ApiTests : IAsyncLifetime
     public async Task The_connector_lists_its_tools_and_prompts()
     {
         var tools = (await Mcp("tools/list"))["result"]!["tools"]!.AsArray().Select(t => (string?)t!["name"]).ToList();
-        string[] expected = ["add_job", "get_job", "get_profile", "get_resume", "list_jobs", "update_job"];
+        string[] expected =
+        [
+            "add_found_job", "add_job", "get_job", "get_profile", "get_resume", "list_found_jobs", "list_jobs",
+            "skip_found_job", "update_job", "watch_company",
+        ];
         Assert.Equal(expected, tools.Order());
 
         var prompts = (await Mcp("prompts/list"))["result"]!["prompts"]!.AsArray().Select(p => (string?)p!["name"]).ToList();
@@ -289,6 +369,39 @@ public class ApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_AI_app_finds_a_tracked_job_written_another_way()
+    {
+        await CallTool("add_job", new { company = "Best For You Organics", role = "Developer" });
+        await CallTool("add_job", new { company = "Bellows and Sons", role = "Back-End Engineer" });
+
+        foreach (var query in new[] { "BestForYou", "best for you", "Bellows & Sons", "backend" })
+        {
+            var (found, _) = await CallTool("list_jobs", new { query });
+            Assert.Equal(1, (int)JsonNode.Parse(found)!["matching"]!);
+        }
+        // An empty answer says that it proves nothing.
+        var (none, _) = await CallTool("list_jobs", new { query = "Northwind" });
+        var empty = JsonNode.Parse(none)!;
+        Assert.Equal((2, 0), ((int)empty["total"]!, (int)empty["matching"]!));
+        Assert.Contains("another spelling", (string)empty["note"]!);
+    }
+
+    [Fact]
+    public async Task The_AI_app_is_told_when_there_are_more_jobs_than_listed()
+    {
+        foreach (var n in Enumerable.Range(1, 103))
+            (await _http.PostAsJsonAsync("/api/jobs", new { company = $"Acme {n}", role = "Dev", status = "applied" })).EnsureSuccessStatusCode();
+
+        var first = JsonNode.Parse((await CallTool("list_jobs", new { })).Text)!;
+        Assert.Equal((103, 100), ((int)first["total"]!, first["jobs"]!.AsArray().Count));
+        Assert.Contains("skip=100", (string)first["note"]!);
+
+        var rest = JsonNode.Parse((await CallTool("list_jobs", new { skip = 100 })).Text)!;
+        Assert.Equal(["Acme 3", "Acme 2", "Acme 1"], rest["jobs"]!.AsArray().Select(j => (string)j!["company"]!));
+        Assert.Null(rest["note"]);
+    }
+
+    [Fact]
     public async Task The_connector_explains_bad_input()
     {
         var (badStatus, isError) = await CallTool("add_job", new { company = "Acme", role = "Dev", status = "ghosted" });
@@ -307,14 +420,47 @@ public class ApiTests : IAsyncLifetime
         var (profile, _) = await CallTool("get_profile", new { });
         var p = JsonNode.Parse(profile)!;
         Assert.Equal("I live in Springfield.", (string?)p["profile"]);
-        Assert.False((bool)p["hasResume"]!);
+        Assert.Empty(p["resumes"]!.AsArray());
 
         var (noResume, _) = await CallTool("get_resume", new { });
         Assert.Contains("hasn't added a resume", noResume);
 
-        await _http.PutAsJsonAsync("/api/resume", new { fileName = "cv.txt", text = "Dana Example, C#" });
-        var (resume, _) = await CallTool("get_resume", new { });
-        Assert.Contains("Dana Example, C#", resume);
-        Assert.Contains("cv.txt", resume);
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Backend", text = "Dana Example, C#" });
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Full stack", text = "Dana Example, Angular" });
+        (profile, _) = await CallTool("get_profile", new { });
+        Assert.Equal(["Backend", "Full stack"], JsonNode.Parse(profile)!["resumes"]!.AsArray().Select(r => (string?)r));
+
+        var (both, _) = await CallTool("get_resume", new { });
+        Assert.Contains("Resume \"Backend\"", both);
+        Assert.Contains("Dana Example, C#", both);
+        Assert.Contains("Dana Example, Angular", both);
+        var (one, _) = await CallTool("get_resume", new { name = "full stack" });
+        Assert.DoesNotContain("C#", one);
+        var (unknown, unknownError) = await CallTool("get_resume", new { name = "Data" });
+        Assert.True(unknownError);
+        Assert.Contains("\"Backend\", \"Full stack\"", unknown);
+    }
+
+    [Fact]
+    public async Task The_connector_records_the_resume_sent()
+    {
+        await _http.PostAsJsonAsync("/api/resumes", new { name = "Backend", text = "C#" });
+        async Task<JsonObject> Job() => (JsonObject)(await _http.GetFromJsonAsync<JsonArray>("/api/jobs"))!.Single()!;
+
+        var (wrong, isError) = await CallTool("add_job", new { company = "Acme", role = "Dev", resume = "Bakcend" });
+        Assert.True(isError);
+        Assert.Contains("\"Backend\"", wrong);
+
+        await CallTool("add_job", new { company = "Acme", role = "Dev", resume = "backend" });
+        Assert.Equal("Backend", (string?)(await Job())["resume"]);
+        var id = (string?)(await Job())["id"];
+
+        // Still the job's own after the resume is gone.
+        await _http.DeleteAsync($"/api/resumes/{(await Resumes())[0]!["id"]}");
+        var (same, sameError) = await CallTool("update_job", new { id, resume = "Backend" });
+        Assert.False(sameError, same);
+        var (cleared, _) = await CallTool("update_job", new { id, resume = "" });
+        Assert.Contains("resume", cleared);
+        Assert.Null((string?)(await Job())["resume"]);
     }
 }

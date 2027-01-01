@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, computed, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { marked } from 'marked';
 import { ChatAgent, ChatService, ChatStatus } from './chat.service';
@@ -35,6 +35,15 @@ export class Chat implements OnInit {
   readonly jobsChanged = output<void>();
   /** The user wants to use another AI app (Cursor, Claude Desktop…) through the connector instead. */
   readonly useOtherApp = output<void>();
+  /** Text to put in the message box, such as "Check the fit of this job…" from Found jobs; a new object each time. */
+  readonly prefill = input<{ text: string } | null>(null);
+
+  constructor() {
+    effect(() => {
+      const p = this.prefill();
+      if (p) this.draft = p.text;
+    });
+  }
 
   readonly status = signal<ChatStatus | null>(null);
   readonly messages = signal<ChatMessage[]>([]);

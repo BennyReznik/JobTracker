@@ -1,6 +1,9 @@
+using JobTracker.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace JobTracker.Api.Profile;
 
-/// <summary>"About you" (/api/profile) and the resume (/api/resume), which AI apps read through the connector.</summary>
+/// <summary>"About you" (/api/profile) and the resumes (/api/resumes), which AI apps read through the connector.</summary>
 public static class ProfileEndpoints
 {
     public static void MapProfileEndpoints(this RouteGroupBuilder api)
@@ -13,51 +16,65 @@ public static class ProfileEndpoints
             return Results.Ok(new ProfileDto(store.Get()));
         });
 
-        // ---- Resume (read by AI apps to judge fit and draft cover letters) ----
+        // ---- Resumes (for the match percentage, and read by AI apps to judge fit and draft cover letters) ----
 
-        api.MapGet("/resume", (ResumeStore store) => ResumeDto(store.Get()));
+        api.MapGet("/resumes", (ResumeStore store) => store.All().Select(ResumeDto));
 
-        // Upload a .pdf, .docx, .txt or .md file; only its text is kept.
-        api.MapPost("/resume/upload", async (IFormFile file, ResumeStore store) =>
+        // Upload a .pdf, .docx, .txt or .md file; only its text is kept. replace: the resume whose file this is now.
+        api.MapPost("/resumes/upload", async (IFormFile file, Guid? replace, ResumeStore store) =>
         {
             if (file.Length > 10 * 1024 * 1024)
                 return Results.Problem("The file is larger than 10 MB.", statusCode: 400);
-            try
+            return await Checked(async () =>
             {
                 await using var s = file.OpenReadStream();
                 var text = ResumeStore.ExtractText(file.FileName, s);
-                return Results.Ok(ResumeDto(store.Set(file.FileName, text)));
-            }
-            catch (InvalidDataException ex)
-            {
-                return Results.Problem(ex.Message, statusCode: 400);
-            }
+                if (replace is not { } id) return Results.Ok(ResumeDto(store.Add(null, file.FileName, text)));
+                return store.Update(id, null, file.FileName, text) is { } u ? Results.Ok(ResumeDto(u.After)) : Results.NotFound();
+            });
         }).DisableAntiforgery();
 
-        // Paste or edit the text.
-        api.MapPut("/resume", (ResumeTextDto input, ResumeStore store) =>
-        {
-            try
-            {
-                return Results.Ok(ResumeDto(store.Set(input.FileName ?? "Pasted text", input.Text ?? "")));
-            }
-            catch (InvalidDataException ex)
-            {
-                return Results.Problem(ex.Message, statusCode: 400);
-            }
-        });
+        // Pasted text.
+        api.MapPost("/resumes", (ResumeInput input, ResumeStore store) =>
+            Checked(() => Task.FromResult(Results.Ok(ResumeDto(store.Add(input.Name, "Pasted text", input.Text ?? ""))))));
 
-        api.MapDelete("/resume", (ResumeStore store) =>
+        // Change the name, the text or both. Jobs that say this resume was sent follow a new name.
+        api.MapPut("/resumes/{id:guid}", (Guid id, ResumeInput input, ResumeStore store, AppDbContext db, CancellationToken ct) =>
+            Checked(async () =>
+            {
+                if (store.Update(id, input.Name, null, input.Text) is not var (before, after)) return Results.NotFound();
+                if (before.Name != after.Name)
+                    await db.Jobs.Where(j => j.Resume == before.Name).ExecuteUpdateAsync(s => s.SetProperty(j => j.Resume, after.Name), ct);
+                return Results.Ok(ResumeDto(after));
+            }));
+
+        // Jobs it was sent to keep its name: that's still what was sent.
+        api.MapDelete("/resumes/{id:guid}", (Guid id, ResumeStore store) =>
         {
-            store.Clear();
+            store.Remove(id);
             return Results.NoContent();
         });
     }
 
-    private static object ResumeDto(ResumeStore.Resume? r) => r is null
-        ? new { hasResume = false }
-        : new { hasResume = true, r.FileName, r.SavedUtc, Words = r.Text.Split((char[])[' ', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries).Length, r.Text };
+    private static async Task<IResult> Checked(Func<Task<IResult>> action)
+    {
+        try
+        {
+            return await action();
+        }
+        catch (InvalidDataException ex)
+        {
+            return Results.Problem(ex.Message, statusCode: 400);
+        }
+    }
+
+    private static object ResumeDto(ResumeStore.Resume r) => new
+    {
+        r.Id, r.Name, r.FileName, r.SavedUtc,
+        Words = r.Text.Split((char[])[' ', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries).Length,
+        r.Text,
+    };
 }
 
 public record ProfileDto(string? Profile);
-public record ResumeTextDto(string? FileName, string? Text);
+public record ResumeInput(string? Name, string? Text);

@@ -1,37 +1,36 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { Chat } from './chat/chat';
 import { ConnectAi } from './connect-ai/connect-ai';
 import { JobDialog } from './jobs/job-dialog';
-import { arrival, dueState, duration, filterJobs, sortJobs } from './jobs/job-display';
-import { Job, JobFilter, JobSort, JobStatus, SORTS, STATUSES, StatusInfo, isActive, Update } from './jobs/job.model';
+import { daysWithoutResponse } from './jobs/job-display';
+import { Job, LONG_AGO_DAYS, REMIND_CHOICES, Update } from './jobs/job.model';
 import { JobService } from './jobs/job.service';
+import { CardMatch } from './jobs/match';
+import { Tracker, TrackerTarget } from './jobs/tracker';
 import { Profile } from './profile/profile';
+import { Board } from './search/board';
 import { UpdateBar } from './update/update-bar';
 import { UpdateSettings } from './update/update-settings';
 
-const FILTER_KEY = 'jobTracker.filter';
-const SORT_KEY = 'jobTracker.sort';
 const CHAT_HINT_KEY = 'jobTracker.chatHint';
 const UPDATE_LATER_KEY = 'jobTracker.updateLater';
 /** How often an open page asks for a newer release. */
 const UPDATE_CHECK_MS = 30 * 60 * 1000;
+/** How soon to ask again for the matches while postings are still being read. */
+const MATCHES_AGAIN_MS = 10_000;
 const DATA_NOTICE_KEY = 'jobTracker.dataNotice';
 
-function loadSort(): JobSort {
-  const saved = localStorage.getItem(SORT_KEY);
-  return SORTS.some((s) => s.value === saved) ? (saved as JobSort) : 'updated';
-}
+/** The two pages, each with its own address (#board, #tracker), so Back and reload work. */
+export type Page = 'board' | 'tracker';
 
-function loadFilter(): JobFilter {
-  const saved = localStorage.getItem(FILTER_KEY);
-  const valid = ['all', 'active', ...STATUSES.map((s) => s.value)];
-  return saved && valid.includes(saved) ? (saved as JobFilter) : 'all';
+/** The page in the address; the app opens on the job board. */
+function pageFromAddress(): Page {
+  return location.hash === '#tracker' ? 'tracker' : 'board';
 }
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, ConnectAi, Profile, Chat, JobDialog, UpdateBar, UpdateSettings],
+  imports: [ConnectAi, Profile, Board, Chat, JobDialog, Tracker, UpdateBar, UpdateSettings],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -39,13 +38,41 @@ export class App implements OnInit {
   private readonly api = inject(JobService);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly statuses = STATUSES;
-  readonly sorts = SORTS;
+  // ---- the two pages ----
+
+  readonly page = signal<Page>(pageFromAddress());
+  private readonly board = viewChild(Board);
+  /** What the tracker opens on: the job of "See it in the tracker", or the group of "Show them". */
+  readonly trackerTarget = signal<TrackerTarget | null>(null);
+
+  constructor() {
+    const follow = () => this.page.set(pageFromAddress());
+    window.addEventListener('hashchange', follow);
+    this.destroyRef.onDestroy(() => window.removeEventListener('hashchange', follow));
+    this.destroyRef.onDestroy(() => clearTimeout(this.matchesTimer));
+  }
+
+  show(page: Page): void {
+    this.trackerTarget.set(null);
+    this.page.set(page);
+    location.hash = page;
+  }
+
+  /** "See it in the tracker": that job, in its group. */
+  async showInTracker(id: string): Promise<void> {
+    this.show('tracker');
+    await this.refresh();
+    this.trackerTarget.set({ jobId: id });
+  }
+
+  /** The resume may have changed, and with it how well the jobs match. */
+  profileClosed(): void {
+    this.profileOpen.set(false);
+    void this.board()?.reload();
+    void this.refresh();   // A renamed resume has its new name on the jobs too.
+  }
 
   readonly jobs = signal<Job[]>([]);
-  readonly filter = signal<JobFilter>(loadFilter());
-  readonly sort = signal<JobSort>(loadSort());
-  readonly search = signal('');
   readonly leaveFrom = signal('08:00');
   readonly leaveTo = signal('09:00');
   readonly error = signal<string | null>(null);
@@ -55,21 +82,73 @@ export class App implements OnInit {
   readonly dialogOpen = signal(false);
   readonly editing = signal<Job | null>(null);
 
-  readonly counts = computed(() => {
-    const result: Record<string, number> = { all: this.jobs().length, active: 0 };
-    for (const s of STATUSES) result[s.value] = 0;
+  // ---- the reminder about jobs without a response ----
+
+  /** Remind after this many days without a response; 0 for never. */
+  readonly remindAfter = signal(0);
+  /** The list of choices, with the saved one when it isn't among them (it can be set through the API). */
+  readonly remindChoices = computed(() => {
+    const days = this.remindAfter();
+    return REMIND_CHOICES.some((c) => c.days === days) ? REMIND_CHOICES : [...REMIND_CHOICES, { days, label: `${days} days` }];
+  });
+  /** Moves on while the page stays open for days. */
+  readonly today = signal(new Date());
+  /** The jobs to remind about: how many days ago the user applied, by job id. */
+  readonly followUp = computed(() => {
+    const result: Record<string, number> = {};
     for (const j of this.jobs()) {
-      result[j.status]++;
-      if (isActive(j.status)) result['active']++;
+      const days = daysWithoutResponse(j, this.remindAfter(), this.today());
+      if (days !== null) result[j.id] = days;
     }
     return result;
   });
+  readonly followUpCount = computed(() => Object.keys(this.followUp()).length);
 
-  readonly visible = computed(() => sortJobs(filterJobs(this.jobs(), this.filter(), this.search()), this.sort()));
+  /** The ones applied to so long ago that an answer is unlikely: the page asks whether to close them. */
+  readonly longAgo = computed(() => this.jobs().filter((j) => this.followUp()[j.id] >= LONG_AGO_DAYS));
+  readonly closing = signal(false);
 
-  setSort(s: JobSort): void {
-    this.sort.set(s);
-    localStorage.setItem(SORT_KEY, s);
+  /** "Close all": the jobs the tracker asks about become No response. */
+  async closeNoResponse(): Promise<void> {
+    if (this.closing()) return;
+    this.closing.set(true);
+    try {
+      const now = new Map((await this.api.closeNoResponse(this.longAgo().map((j) => j.id))).map((j) => [j.id, j]));
+      this.jobs.update((list) => list.map((j) => now.get(j.id) ?? j));
+      this.error.set(null);
+    } catch {
+      this.error.set('Could not close as No response. Try again.');
+    } finally {
+      this.closing.set(false);
+    }
+  }
+
+  /** "Keep waiting": asks again after the reminder's number of days. */
+  async keepWaiting(): Promise<void> {
+    await this.remindLater(this.longAgo().map((j) => j.id));
+  }
+
+  /** "Show them": the tracker, with the jobs that need the user. */
+  showFollowUp(): void {
+    this.show('tracker');
+    this.trackerTarget.set({ group: 'needsYou' });
+  }
+
+  async setRemindAfter(days: number): Promise<void> {
+    const before = this.remindAfter();
+    this.remindAfter.set(days);
+    if (!(await this.saveSettings('Could not save when to remind you.'))) this.remindAfter.set(before);
+  }
+
+  /** "Remind me later": starts counting the days again from today, for one job or all that are due. */
+  async remindLater(ids = Object.keys(this.followUp())): Promise<void> {
+    try {
+      const remindFrom = await this.api.remindLater(ids);
+      this.jobs.update((list) => list.map((j) => (ids.includes(j.id) ? { ...j, remindFrom } : j)));
+      this.error.set(null);
+    } catch {
+      this.error.set('Could not put off the reminder. Try again.');
+    }
   }
 
   /** The connection to the program is lost: it stopped, e.g. its window was closed. */
@@ -93,9 +172,16 @@ export class App implements OnInit {
       this.jobs.set(jobs);
       this.leaveFrom.set(settings.leaveFrom);
       this.leaveTo.set(settings.leaveTo);
+      this.remindAfter.set(settings.remindAfterDays);
+      void this.loadMatches();
       await this.checkAiStatus();
       void this.checkForUpdate();
-      const timer = setInterval(() => void this.checkForUpdate(), UPDATE_CHECK_MS);
+      void this.checkFound();
+      const timer = setInterval(() => {
+        this.today.set(new Date());
+        void this.checkForUpdate();
+        void this.checkFound();
+      }, UPDATE_CHECK_MS);
       this.destroyRef.onDestroy(() => clearInterval(timer));
       void this.checkDataNotice();
     } catch {
@@ -105,35 +191,44 @@ export class App implements OnInit {
     }
   }
 
-  statusInfo(s: JobStatus): StatusInfo {
-    return STATUSES.find((x) => x.value === s)!;
-  }
+  // ---- the match with the resume ----
 
-  setFilter(f: JobFilter): void {
-    this.filter.set(f);
-    localStorage.setItem(FILTER_KEY, f);
-  }
+  /** How well each job matches the resume that fits it best (or the one sent), by job id; only the jobs whose posting is known. */
+  readonly matches = signal<Record<string, CardMatch>>({});
+  /** How many postings are still being read from their links. */
+  readonly reading = signal(0);
+  private matchesTimer?: ReturnType<typeof setTimeout>;
 
-  // ---- shown on each job card (see jobs/job-display.ts) ----
-
-  arrival(min: number | null, max: number | null): string | null {
-    return arrival(min, max, this.leaveFrom(), this.leaveTo());
-  }
-
-  readonly duration = duration;
-
-  dueState(j: Job): 'overdue' | 'soon' | null {
-    return dueState(j.nextDate);
+  /** Again while postings are being read, so the percentages appear as they come in. */
+  async loadMatches(): Promise<void> {
+    clearTimeout(this.matchesTimer);
+    try {
+      const { matches, reading } = await this.api.getMatches();
+      this.matches.set(matches);
+      this.reading.set(reading);
+      clearTimeout(this.matchesTimer);
+      if (reading > 0 && !this.destroyRef.destroyed) this.matchesTimer = setTimeout(() => void this.loadMatches(), MATCHES_AGAIN_MS);
+    } catch {
+      this.reading.set(0);   // The matches stay as they are; Refresh asks again.
+    }
   }
 
   // ---- settings ----
 
-  async saveLeaveWindow(): Promise<void> {
+  async setLeaveWindow({ from, to }: { from: string; to: string }): Promise<void> {
+    this.leaveFrom.set(from);
+    this.leaveTo.set(to);
+    await this.saveSettings('Could not save the leaving-time window (use HH:mm).');
+  }
+
+  private async saveSettings(failed: string): Promise<boolean> {
     try {
-      await this.api.saveSettings({ leaveFrom: this.leaveFrom(), leaveTo: this.leaveTo() });
+      await this.api.saveSettings({ leaveFrom: this.leaveFrom(), leaveTo: this.leaveTo(), remindAfterDays: this.remindAfter() });
       this.error.set(null);
+      return true;
     } catch {
-      this.error.set('Could not save the leaving-time window (use HH:mm).');
+      this.error.set(failed);
+      return false;
     }
   }
 
@@ -141,8 +236,8 @@ export class App implements OnInit {
 
   readonly connectOpen = signal(false);
   readonly profileOpen = signal(false);
-  /** The chat panel, where the user's own AI answers inside the page. Open when the app starts. */
-  readonly chatOpen = signal(true);
+  /** The chat panel, where the user's own AI answers inside the page. Closed at first: the job board needs the room. */
+  readonly chatOpen = signal(false);
 
   /**
    * False until an AI has used the tracker's connector (the chat does too); starts true so the hint doesn't
@@ -155,9 +250,32 @@ export class App implements OnInit {
   readonly showChatHint = computed(
     () =>
       !this.loading() && !this.aiConnected() && !this.chatHintDismissed() &&
-      // Not over an open window.
+      // Not over the job board or an open window.
+      this.page() === 'tracker' &&
       !this.connectOpen() && !this.profileOpen() && !this.dialogOpen() && !this.chatOpen(),
   );
+
+  // ---- the job board (see search/board.ts) ----
+
+  /** How many jobs on the board match the filter, on the page switch. */
+  readonly foundCount = signal(0);
+  /** What "Check fit" puts in the chat's message box. */
+  readonly chatPrefill = signal<{ text: string } | null>(null);
+
+  /** Asks how many jobs on the board match: on start, with Refresh, and every 30 minutes (the boards are read every few hours). */
+  async checkFound(): Promise<void> {
+    try {
+      this.foundCount.set(await this.api.getFoundCount());
+    } catch {
+      // An older backend or no connection: no count.
+    }
+  }
+
+  /** "Check fit" on a job: the chat opens with the question ready to send. */
+  checkFit(text: string): void {
+    this.chatPrefill.set({ text });
+    this.chatOpen.set(true);
+  }
 
   /** The fallback for people whose AI isn't supported by the chat: connect their own AI app instead. */
   openConnect(): void {
@@ -255,13 +373,14 @@ export class App implements OnInit {
 
   /** Your AI app may have added or changed jobs while the page was open. */
   async refresh(): Promise<void> {
+    this.today.set(new Date());
     try {
       this.jobs.set(await this.api.list());
       this.error.set(null);
     } catch {
       this.error.set('Could not reach the API. Is the backend running?');
     }
-    await this.checkAiStatus();
+    await Promise.all([this.checkAiStatus(), this.checkFound(), this.loadMatches()]);
   }
 
   // ---- the Add job / Edit job window (see jobs/job-dialog.ts) ----
@@ -280,11 +399,18 @@ export class App implements OnInit {
     this.dialogOpen.set(false);
   }
 
+  /** Saved in the window. A new job is shown in the tracker, whichever group it's in. */
+  jobSaved(job: Job): void {
+    this.showSaved(job);
+    if (!this.editing()) this.trackerTarget.set({ jobId: job.id });
+  }
+
   /** Added or updated (or found changed elsewhere): show that version in the list. */
   showSaved(job: Job): void {
     this.jobs.update((list) =>
       list.some((j) => j.id === job.id) ? list.map((j) => (j.id === job.id ? job : j)) : [job, ...list],
     );
+    void this.loadMatches();
   }
 
   removeFromList(id: string): void {

@@ -1,0 +1,20 @@
+{
+  // The tracker every case starts with. Dana, the companies and the jobs are all made up.
+  "profile": "I'm Dana. I live in Rehovot, Israel. I'm looking for backend jobs. Hybrid is best for me.",
+  "resumes": [
+    {
+      "name": "Backend",
+      "text": "Dana Example\nBackend developer\ndana.example@example.com | 000-555-0142\n\nSummary\nBackend developer with 8 years of experience in C#, .NET and PostgreSQL.\n\nExperience\nSenior Backend Developer, Lucerne Publishing, 2020 to present\n- Built REST APIs in ASP.NET Core used by 40 internal teams\n- Moved a monolith to services on Kubernetes and RabbitMQ\nBackend Developer, Coho Winery, 2017 to 2020\n- C#, SQL Server, Azure DevOps pipelines\n\nEducation\nB.Sc. Computer Science"
+    },
+    {
+      "name": "Full stack",
+      "text": "Dana Example\nFull stack developer\ndana.example@example.com | 000-555-0142\n\nSummary\nFull stack developer with 8 years of experience in C#, .NET, TypeScript and React.\n\nExperience\nSenior Developer, Lucerne Publishing, 2020 to present\n- Built web apps in React and ASP.NET Core\nDeveloper, Coho Winery, 2017 to 2020\n- C#, TypeScript, SQL Server\n\nEducation\nB.Sc. Computer Science"
+    }
+  ],
+  // These must be exactly the same after every case.
+  "jobs": [
+    { "company": "Woodgrove Bank", "role": "Senior .NET Developer", "status": "applied", "applied": "2026-11-02", "location": "Ramat Gan, hybrid, 3 office days", "notes": "Applied through the careers page." },
+    { "company": "Trey Research", "role": "Platform Engineer", "status": "interviewing", "applied": "2026-10-20", "nextStep": "Technical interview", "location": "Herzliya, hybrid", "notes": "First call went well." },
+    { "company": "Wingtip Toys", "role": "Backend Developer", "status": "skipped", "location": "Eilat, on-site", "notes": "Skip reason: too far." }
+  ]
+}
