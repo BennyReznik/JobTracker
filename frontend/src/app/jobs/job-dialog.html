@@ -1,9 +1,9 @@
-<div class="backdrop" (click)="close.emit()">
-  <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm">
+<div class="backdrop" (click)="dismiss()">
+  <form class="dialog" (click)="$event.stopPropagation()" (ngSubmit)="save()" #f="ngForm" appModal (dismiss)="dismiss()" aria-labelledby="job-title">
     <header>
-      <h2>{{ editing() ? 'Edit job' : 'Add job' }}</h2>
+      <h2 id="job-title">{{ editing() ? 'Edit job' : 'Add job' }}</h2>
       <span class="spacer"></span>
-      <button type="button" class="small" (click)="close.emit()" title="Close" aria-label="Close">✕</button>
+      <button type="button" class="small" (click)="dismiss()" title="Close" aria-label="Close">✕</button>
     </header>
 
     @if (!editing()) {
@@ -13,7 +13,7 @@
           <strong>Let your AI fill this in.</strong>
           Paste the job link or description in the chat and it adds the job here, with the fit, the commute and the key
           requirements.
-          <button type="button" class="link" (click)="openChat.emit()">Open the chat</button>
+          <button type="button" class="link" (click)="leaveForChat()">Open the chat</button>
         </p>
       </div>
     }

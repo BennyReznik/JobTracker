@@ -33,6 +33,11 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 90px; }
 .update a { color: var(--accent); font-weight: 600; }
 
 .remind { background: color-mix(in srgb, var(--s-int) 10%, transparent); border-color: var(--s-int); }
+.remind > span { flex-basis: 200px; }
+.remind details { flex: 1 1 100%; }
+.remind summary { cursor: pointer; }
+.remind ul { margin: 8px 0 10px; padding-left: 20px; }
+.long-ago-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
 .stat {
@@ -51,27 +56,29 @@ main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 90px; }
 
 .empty { color: var(--muted); text-align: center; padding: 30px 0; }
 
-.list { display: grid; gap: 12px; }
+.list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  padding: 14px 16px; cursor: pointer;
+  padding: 14px 16px; cursor: pointer; overflow-wrap: anywhere;
 }
 .card:hover { border-color: var(--accent); }
 .card.highlighted { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .card h2 { margin: 0; font-size: 17px; }
+/* The whole card opens the job with the mouse; this button does it with the keyboard. */
+.card .open { padding: 0; border: 0; background: none; font: inherit; text-align: left; }
 .row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 .role { color: var(--muted); }
 .marks { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
 .resume-name { font-size: 13px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reading { margin: 0 0 12px; font-size: 13.5px; }
 .badge {
-  background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--c);
+  background: color-mix(in srgb, var(--c) 18%, transparent); color: color-mix(in srgb, var(--c) 50%, var(--text));
   border: 1px solid var(--c); border-radius: 999px; padding: 2px 10px; font-size: 12px; white-space: nowrap;
 }
 .meta { margin-top: 6px; font-size: 13.5px; }
 .dim { color: var(--muted); }
 .next { margin-top: 8px; font-size: 13.5px; }
-.next.soon { color: var(--s-int); font-weight: 600; }
+.next.soon { color: var(--match-mid); font-weight: 600; }
 .no-response { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .no-response button { padding: 3px 10px; font-size: 13px; font-weight: 400; color: var(--text); }
 .next.overdue { color: var(--danger); font-weight: 600; }

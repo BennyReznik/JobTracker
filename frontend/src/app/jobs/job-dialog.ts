@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Modal } from '../modal';
 import { Job, JobInput, STATUSES, emptyJob } from './job.model';
 import { JobService } from './job.service';
 import { JobPosting } from './match';
@@ -13,7 +14,7 @@ import { MatchView } from './match-view';
  */
 @Component({
   selector: 'app-job-dialog',
-  imports: [FormsModule, MatchView],
+  imports: [FormsModule, MatchView, Modal],
   templateUrl: './job-dialog.html',
   styleUrl: './job-dialog.css',
 })
@@ -43,6 +44,8 @@ export class JobDialog implements OnInit {
   readonly posting = signal<JobPosting | null>(null);
   /** The posting's text in the window. */
   postingText = '';
+  /** The fields as opened or last saved, to notice unsaved edits. */
+  private savedForm = '';
 
   /** The names of the saved resumes, for "Resume sent". */
   readonly resumes = signal<string[]>([]);
@@ -65,6 +68,7 @@ export class JobDialog implements OnInit {
     } else {
       this.form = emptyJob();
     }
+    this.savedForm = JSON.stringify(normalize(this.form));
   }
 
   private async loadResumes(): Promise<void> {
@@ -102,6 +106,27 @@ export class JobDialog implements OnInit {
     }
   }
 
+  private unsaved(): boolean {
+    return (
+      JSON.stringify(normalize(this.form)) !== this.savedForm ||
+      this.postingText.trim() !== (this.posting()?.text ?? '').trim()
+    );
+  }
+
+  private mayDiscard(): boolean {
+    return !this.unsaved() || confirm('Close without saving your changes?');
+  }
+
+  /** The ✕, Escape or a click outside the window: asks first when there are unsaved edits. Cancel doesn't ask. */
+  dismiss(): void {
+    if (this.mayDiscard()) this.close.emit();
+  }
+
+  /** "Open the chat" closes this window too. */
+  leaveForChat(): void {
+    if (this.mayDiscard()) this.openChat.emit();
+  }
+
   async save(): Promise<void> {
     if (!this.form.company.trim() && !this.form.role.trim()) return;
     const payload = normalize(this.form);
@@ -113,6 +138,7 @@ export class JobDialog implements OnInit {
         : await this.api.create(payload);
       this.error.set(null);
       this.conflict.set(null);
+      this.savedForm = JSON.stringify(payload);
       const complete = await this.savePosting(saved);
       this.saved.emit(saved);
       if (complete) this.close.emit();

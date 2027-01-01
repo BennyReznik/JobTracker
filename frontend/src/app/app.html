@@ -92,17 +92,20 @@
       } @else {
         <button (click)="showFollowUp()">Show {{ count === 1 ? 'it' : 'them' }}</button>
       }
-    </div>
-  }
-
-  @if (longAgo().length; as count) {
-    <div class="update remind" role="status">
-      <span>
-        You applied to {{ count === 1 ? 'this job' : 'these ' + count + ' jobs' }} {{ longAgoDays }} days ago or more, with no response:
-        <strong>{{ longAgoNames() }}</strong>. Close {{ count === 1 ? 'it' : 'them' }} as No response?
-      </span>
-      <button (click)="closeNoResponse()" [disabled]="closing()">Close {{ count === 1 ? 'it' : 'all ' + count }}</button>
-      <button (click)="keepWaiting()" [disabled]="closing()" [title]="'Ask me again in ' + remindAfter() + ' days'">Keep waiting</button>
+      @if (longAgo().length; as old) {
+        <details>
+          <summary>{{ old }} {{ old === 1 ? 'was' : 'were' }} sent {{ longAgoDays }} days ago or more. Close {{ old === 1 ? 'it' : 'them' }} as No response?</summary>
+          <ul>
+            @for (j of longAgo(); track j.id) {
+              <li>{{ j.company }}, {{ j.role }}</li>
+            }
+          </ul>
+          <div class="long-ago-actions">
+            <button (click)="closeNoResponse()" [disabled]="closing()">Close {{ old === 1 ? 'it' : 'all ' + old }}</button>
+            <button (click)="keepWaiting()" [disabled]="closing()" [title]="'Ask me again in ' + remindAfter() + ' days'">Keep waiting</button>
+          </div>
+        </details>
+      }
     </div>
   }
 
@@ -196,7 +199,7 @@
       <article class="card" [id]="'job-' + j.id" [class.highlighted]="highlighted() === j.id" (click)="openEdit(j)">
         <div class="row">
           <div>
-            <h2>{{ j.company }}</h2>
+            <h2><button class="open" (click)="$event.stopPropagation(); openEdit(j)" [attr.aria-label]="'Edit ' + j.company + ', ' + j.role">{{ j.company }}</button></h2>
             <div class="role">{{ j.role }}</div>
           </div>
           <div class="marks">

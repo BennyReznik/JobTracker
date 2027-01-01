@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Modal } from '../modal';
 import { UpdateService, UpdateSettings as Settings, errorText } from './update.service';
 
 /**
@@ -8,7 +9,7 @@ import { UpdateService, UpdateSettings as Settings, errorText } from './update.s
  */
 @Component({
   selector: 'app-update-settings',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   templateUrl: './update-settings.html',
   styleUrl: './update-settings.css',
 })

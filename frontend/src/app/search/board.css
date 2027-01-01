@@ -54,7 +54,7 @@ button.small { padding: 5px 10px; font-size: 13px; }
 .actions input { flex: 1; min-width: 180px; }
 a.button {
   display: inline-block; border: 1px solid var(--accent); border-radius: 8px; padding: 8px 16px;
-  background: var(--accent); color: #fff; text-decoration: none;
+  background: var(--accent); color: var(--on-accent); text-decoration: none;
 }
 .box { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

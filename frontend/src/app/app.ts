@@ -143,7 +143,6 @@ export class App implements OnInit {
   /** The ones applied to so long ago that an answer is unlikely: the page asks whether to close them. */
   readonly longAgo = computed(() => this.jobs().filter((j) => this.followUp()[j.id] >= LONG_AGO_DAYS));
   readonly longAgoDays = LONG_AGO_DAYS;
-  readonly longAgoNames = computed(() => this.longAgo().map((j) => `${j.company} (${j.role})`).join(', '));
   readonly closing = signal(false);
 
   /** "Close as No response", for one job or all the page asks about. */

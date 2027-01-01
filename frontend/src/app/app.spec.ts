@@ -117,7 +117,7 @@ describe('App', () => {
     it('names them, and closes only those as No response', async () => {
       const app = await start(jobs());
       expect(app.followUpCount()).toBe(3);
-      expect(app.longAgoNames()).toBe('Northwind (Engineer), Fabrikam (Engineer)');
+      expect(app.longAgo().map((j) => j.company)).toEqual(['Northwind', 'Fabrikam']);
       await app.closeNoResponse();
       expect(api.closeNoResponse).toHaveBeenCalledWith(['Northwind', 'Fabrikam']);
       expect(status(app, 'Northwind')).toBe('noResponse');

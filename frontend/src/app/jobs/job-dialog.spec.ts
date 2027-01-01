@@ -40,6 +40,55 @@ describe('JobDialog', () => {
     expect(api.update).not.toHaveBeenCalled();
   });
 
+  describe('leaving with unsaved edits', () => {
+    const ask = vi.fn();
+    beforeEach(() => {
+      ask.mockReset();
+      vi.stubGlobal('confirm', ask);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('closes without a question when nothing changed', () => {
+      const dialog = open(job({ company: 'Acme', carMin: 20 }));
+      dialog.dismiss();
+      expect(ask).not.toHaveBeenCalled();
+      expect(events.closed).toBe(1);
+    });
+
+    it('asks first, and stays open with the edits when the answer is no', () => {
+      const dialog = open(job({ company: 'Acme' }));
+      dialog.form.notes = 'Call on Monday';
+      ask.mockReturnValueOnce(false);
+      dialog.dismiss();
+      expect(events.closed).toBe(0);
+      expect(dialog.form.notes).toBe('Call on Monday');
+
+      ask.mockReturnValueOnce(true);
+      dialog.dismiss();
+      expect(events.closed).toBe(1);
+    });
+
+    it('asks about a pasted posting too', () => {
+      const dialog = open();
+      dialog.postingText = 'We need C#.';
+      ask.mockReturnValue(false);
+      dialog.dismiss();
+      expect(events.closed).toBe(0);
+    });
+
+    it('asks only about what is still unsaved after a partly failed save', async () => {
+      const dialog = open();
+      dialog.form.company = 'Acme';
+      dialog.postingText = 'We need C#.';
+      api.savePosting.mockRejectedValueOnce(new Error('offline'));
+      await dialog.save();
+      dialog.postingText = '';
+      dialog.dismiss();
+      expect(ask).not.toHaveBeenCalled();
+      expect(events.closed).toBe(1);
+    });
+  });
+
   describe('saving', () => {
     it('trims text and sends empty fields as null', async () => {
       const dialog = open();

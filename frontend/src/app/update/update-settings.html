@@ -1,5 +1,5 @@
 <div class="backdrop" (click)="close.emit()">
-  <section class="dialog" (click)="$event.stopPropagation()" role="dialog" aria-labelledby="settings-title">
+  <section class="dialog" (click)="$event.stopPropagation()" appModal (dismiss)="close.emit()" aria-labelledby="settings-title">
     <header>
       <h2 id="settings-title">Settings</h2>
       <span class="spacer"></span>

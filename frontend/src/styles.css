@@ -1,11 +1,15 @@
 :root {
+  color-scheme: light dark;   /* scrollbars, and the icons in date and time fields */
   --bg: #f6f7f9;
   --surface: #ffffff;
   --text: #1c2330;
   --muted: #667085;
   --border: #e1e5eb;
   --accent: #3b5bdb;
-  --danger: #d9363e;
+  --on-accent: #ffffff;
+  --danger: #b8232b;
+  --match-high: #1f7a35;
+  --match-mid: #9a5b00;
   --s-wish: #8a94a6;
   --s-app: #3b82f6;
   --s-int: #f59f00;
@@ -21,7 +25,10 @@
     --muted: #98a2b3;
     --border: #2b3240;
     --accent: #7b93ff;
+    --on-accent: #10131a;
     --danger: #ff6b6b;
+    --match-high: #4cb963;
+    --match-mid: #e39a1f;
   }
 }
 
@@ -41,7 +48,7 @@ button {
   background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
   padding: 8px 14px; cursor: pointer;
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.danger { color: var(--danger); border-color: var(--danger); }
 button:disabled { opacity: 0.6; cursor: default; }
 input, select, textarea {
@@ -49,8 +56,10 @@ input, select, textarea {
 }
 
 /* How well a job matches the resume (jobs/match.ts), on the job board, the tracker cards and in the job window. */
-:root { --match-high: #2f9e44; --match-mid: #d98a00; }
 .percent { font-weight: 700; font-size: 15px; white-space: nowrap; }
 .match-high { color: var(--match-high); }
 .match-mid { color: var(--match-mid); }
 .match-low { color: var(--muted); }
+
+/* A window takes the focus itself when it opens (modal.ts); the ring is for what's inside it. */
+[aria-modal]:focus { outline: none; }

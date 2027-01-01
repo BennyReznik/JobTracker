@@ -103,7 +103,7 @@ the page, under the **Follow up** tile, and on the job itself. Choose another ti
 **Remind me later** starts the count again from today. A job whose next step is today or later isn't included, and changing its status ends the
 reminder. Reminders show only inside Job Tracker.
 
-After 30 days, it names those jobs and asks whether to close them as **No response**, a status for applications you don't
+After 30 days, the reminder also lists those jobs and asks whether to close them as **No response**, a status for applications you don't
 expect an answer to anymore. They no longer count as active. **Keep waiting** asks again later. You can also close one job
 from its card, and if an answer does come, change its status like any other. With reminders on **Never**, it doesn't ask.
 

@@ -32,7 +32,7 @@ button.link {
 .msg { display: flex; flex-direction: column; max-width: 100%; }
 .msg.user { align-items: flex-end; }
 .bubble { padding: 9px 12px; border-radius: 12px; line-height: 1.5; overflow-wrap: anywhere; font-size: 14.5px; }
-.user .bubble { background: var(--accent); color: #fff; white-space: pre-wrap; max-width: 88%; }
+.user .bubble { background: var(--accent); color: var(--on-accent); white-space: pre-wrap; max-width: 88%; }
 .ai .bubble { background: var(--bg); border: 1px solid var(--border); }
 
 /* Markdown in the AI's replies. */

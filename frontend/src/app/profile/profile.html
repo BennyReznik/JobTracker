@@ -1,9 +1,9 @@
-<div class="backdrop" (click)="close.emit()">
-  <section class="dialog" (click)="$event.stopPropagation()">
+<div class="backdrop" (click)="dismiss()">
+  <section class="dialog" (click)="$event.stopPropagation()" appModal (dismiss)="dismiss()" aria-labelledby="profile-title">
     <header>
-      <h2>Your profile</h2>
+      <h2 id="profile-title">Your profile</h2>
       <span class="spacer"></span>
-      <button class="small" (click)="close.emit()" title="Close">✕</button>
+      <button class="small" (click)="dismiss()" title="Close" aria-label="Close">✕</button>
     </header>
     <p class="intro">
       Your AI app reads this when you share a job: it tells you how well the job fits, offers to draft a cover letter,

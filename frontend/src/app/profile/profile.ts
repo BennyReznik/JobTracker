@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Resume } from '../jobs/job.model';
 import { JobService } from '../jobs/job.service';
+import { Modal } from '../modal';
 
 /** The resume being edited: one of the saved ones, or 'new' for text being pasted. */
 type Editing = string | 'new' | null;
@@ -11,7 +12,7 @@ type Editing = string | 'new' | null;
 /** "Your profile": about you and your resumes, which your AI app reads to judge fit and draft cover letters. */
 @Component({
   selector: 'app-profile',
-  imports: [FormsModule, NgTemplateOutlet],
+  imports: [FormsModule, Modal, NgTemplateOutlet],
   templateUrl: './profile.html',
   styleUrl: './profile.css',
 })
@@ -21,6 +22,8 @@ export class Profile implements OnInit {
   readonly close = output<void>();
 
   about = '';
+  /** As last saved, to notice unsaved edits. */
+  private savedAbout = '';
   readonly aboutState = signal<'idle' | 'saved' | 'error'>('idle');
 
   readonly resumes = signal<Resume[]>([]);
@@ -31,19 +34,30 @@ export class Profile implements OnInit {
   readonly editing = signal<Editing>(null);
   draftName = '';
   draft = '';
+  /** The draft as it was opened. */
+  private opened = { name: '', text: '' };
 
   async ngOnInit(): Promise<void> {
     try {
-      this.about = await this.api.getProfile();
+      this.about = this.savedAbout = await this.api.getProfile();
       this.resumes.set(await this.api.getResumes());
     } catch {
       this.error.set("Couldn't load your profile.");
     }
   }
 
+  /** The ✕, Escape or a click outside the window: asks first when there are unsaved edits. */
+  dismiss(): void {
+    const draftChanged = this.editing() !== null && (this.draft !== this.opened.text || this.draftName !== this.opened.name);
+    const unsaved = this.about !== this.savedAbout || draftChanged;
+    if (!unsaved || confirm('Close without saving your changes?')) this.close.emit();
+  }
+
   async saveAbout(): Promise<void> {
+    const about = this.about;
     try {
-      await this.api.saveProfile(this.about);
+      await this.api.saveProfile(about);
+      this.savedAbout = about;
       this.aboutState.set('saved');
       setTimeout(() => this.aboutState.set('idle'), 1500);
     } catch {
@@ -94,6 +108,7 @@ export class Profile implements OnInit {
     this.viewing.set(null);
     this.draftName = name;
     this.draft = text;
+    this.opened = { name, text };
     this.editing.set(id);
   }
 

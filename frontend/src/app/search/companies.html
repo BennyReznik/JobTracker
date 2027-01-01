@@ -1,5 +1,5 @@
 <div class="backdrop" (click)="close.emit()">
-  <section class="dialog" role="dialog" aria-labelledby="companies-title" (click)="$event.stopPropagation()">
+  <section class="dialog" appModal (dismiss)="close.emit()" aria-labelledby="companies-title" (click)="$event.stopPropagation()">
     <header>
       <h2 id="companies-title">Websites</h2>
       <button class="small" (click)="close.emit()" title="Close">✕</button>

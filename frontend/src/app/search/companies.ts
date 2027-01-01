@@ -1,11 +1,12 @@
 import { Component, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Modal } from '../modal';
 import { SearchService, WatchedCompany, problemText } from './search.service';
 
 /** "Websites": the companies whose job boards are read. Add one by its careers page or a link to one of its jobs. */
 @Component({
   selector: 'app-companies',
-  imports: [FormsModule],
+  imports: [FormsModule, Modal],
   templateUrl: './companies.html',
   styleUrl: './companies.css',
 })
